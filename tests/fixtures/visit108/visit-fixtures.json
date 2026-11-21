@@ -1,0 +1,144 @@
+{
+  "_meta": {
+    "purpose": "§108 격리 검증 Fixture. 운영 Seed 아님. 고객 공개 아님.",
+    "sources": [
+      "여수시 공식 오동도 시설안내 (Founder 제공 원문, 2026-11-21)",
+      "Work Master V2 03_INDOOR_CANDIDATES (2026-11-21)",
+      "기존 DB Seed 001 · §64 검증 지식 (운영시간 문구)"
+    ],
+    "rules": [
+      "검증된 값만 기록. 값이 없는 조건은 키를 만들지 않거나 null.",
+      "음악분수·바닥분수 종료 시각 (19:00/20:00) 은 기록하지 않는다 (확인 대기).",
+      "연육교 야간 산책의 공식 근거는 기록하지 않는다 (미확인)."
+    ]
+  },
+  "facilities": {
+    "national_meteorology_museum_candidate": {
+      "name_ko": "국립여수해양기상과학관 (Candidate, 비공개)",
+      "customer_public": false,
+      "closed_day": "월",
+      "opening_hours_json": {
+        "mon": { "closed": true },
+        "tue": { "open": "10:00", "close": "17:30", "last_entry": "17:00" },
+        "wed": { "open": "10:00", "close": "17:30", "last_entry": "17:00" },
+        "thu": { "open": "10:00", "close": "17:30", "last_entry": "17:00" },
+        "fri": { "open": "10:00", "close": "17:30", "last_entry": "17:00" },
+        "sat": { "open": "10:00", "close": "17:30", "last_entry": "17:00" },
+        "sun": { "open": "10:00", "close": "17:30", "last_entry": "17:00" }
+      },
+      "holidays": { "verified": false, "closed_dates": [], "note": "1월 1일·설·추석 휴관 기재, 날짜 규칙 검증 전" },
+      "seasons": null,
+      "opening_conflict": false,
+      "open_area": false,
+      "access_verified": null,
+      "plan_stay_minutes": null
+    },
+    "arte_museum_yeosu_candidate": {
+      "name_ko": "아르떼뮤지엄 여수 (Candidate, 비공개)",
+      "customer_public": false,
+      "closed_day": "",
+      "opening_hours_json": {
+        "mon": { "open": "10:00", "close": "18:00", "last_entry": "17:00" },
+        "tue": { "open": "10:00", "close": "18:00", "last_entry": "17:00" },
+        "wed": { "open": "10:00", "close": "18:00", "last_entry": "17:00" },
+        "thu": { "open": "10:00", "close": "18:00", "last_entry": "17:00" },
+        "fri": { "open": "10:00", "close": "18:00", "last_entry": "17:00" },
+        "sat": { "open": "10:00", "close": "18:00", "last_entry": "17:00" },
+        "sun": { "open": "10:00", "close": "18:00", "last_entry": "17:00" }
+      },
+      "holidays": { "verified": false, "closed_dates": [], "note": "연중무휴 표기, 공휴일 규칙 미검증" },
+      "seasons": null,
+      "opening_conflict": false,
+      "open_area": false,
+      "access_verified": null,
+      "plan_stay_minutes": null
+    },
+    "aquaplanet_yeosu": {
+      "name_ko": "아쿠아플라넷 여수 (기존 인벤토리, 공개 승인 없음)",
+      "customer_public": false,
+      "closed_day": "",
+      "opening_hours_json": null,
+      "holidays": { "verified": false, "closed_dates": [] },
+      "seasons": null,
+      "opening_conflict": true,
+      "open_area": false,
+      "access_verified": null,
+      "plan_stay_minutes": null
+    },
+    "cablecar_unverified": {
+      "name_ko": "케이블카 (운영시간 UNVERIFIED, §64)",
+      "customer_public": true,
+      "closed_day": "",
+      "opening_hours_json": null,
+      "holidays": { "verified": false, "closed_dates": [] },
+      "seasons": null,
+      "opening_conflict": false,
+      "open_area": false,
+      "access_verified": null,
+      "plan_stay_minutes": null
+    },
+    "hyangiram_opening_conflict": {
+      "name_ko": "향일암 (개방 시작 충돌 04:00/05:00)",
+      "customer_public": true,
+      "closed_day": "",
+      "opening_hours_json": {
+        "mon": { "open": "04:00", "close": "19:00" },
+        "tue": { "open": "04:00", "close": "19:00" },
+        "wed": { "open": "04:00", "close": "19:00" },
+        "thu": { "open": "04:00", "close": "19:00" },
+        "fri": { "open": "04:00", "close": "19:00" },
+        "sat": { "open": "04:00", "close": "19:00" },
+        "sun": { "open": "04:00", "close": "19:00" }
+      },
+      "holidays": { "verified": false, "closed_dates": [] },
+      "seasons": null,
+      "opening_conflict": true,
+      "open_area": false,
+      "access_verified": null,
+      "plan_stay_minutes": { "minutes": 120, "source": "DB seed approved stay (TRAVEL-PLACES-STAY-TIME-V01)" }
+    },
+    "hamel_exhibition_candidate_pending": {
+      "name_ko": "하멜전시관 (시간 미확인 예시)",
+      "customer_public": false,
+      "closed_day": "월",
+      "opening_hours_json": { "tue": { "open": "09:00", "close": "18:00", "last_entry": "17:30" } },
+      "holidays": { "verified": false, "closed_dates": [] },
+      "seasons": null,
+      "opening_conflict": false,
+      "open_area": false,
+      "access_verified": null,
+      "plan_stay_minutes": null
+    }
+  },
+  "experiences_odongdo": {
+    "train": {
+      "name_ko": "동백열차",
+      "kind": "train",
+      "seasons": [
+        { "months": [3, 4, 5, 6, 7, 8, 9, 10], "first_in": "09:30", "last_in": "17:50", "first_out": "09:15", "last_out": "17:40" },
+        { "months": [11, 12, 1, 2], "first_in": "09:30", "last_in": "17:00", "first_out": "09:15", "last_out": "16:45" }
+      ],
+      "lunch_break": { "from": "12:00", "to": "13:00" },
+      "fare_krw": { "one_way_general": 1000, "one_way_discount": 500 }
+    },
+    "fountain_music": {
+      "name_ko": "음악분수",
+      "kind": "fountain",
+      "months": [3, 4, 5, 6, 7, 8, 9, 10],
+      "end_time": "UNCONFIRMED",
+      "weather_rule": "우천·강풍 시 미운영"
+    },
+    "fountain_floor": {
+      "name_ko": "바닥분수",
+      "kind": "floor_fountain",
+      "months": [7, 8],
+      "end_time": "UNCONFIRMED",
+      "weather_rule": "우천·강풍 시 미운영"
+    },
+    "yeonyuk_night_walk": {
+      "name_ko": "연육교·방파제 산책",
+      "kind": "open_area",
+      "night_access": "UNVERIFIED"
+    }
+  }
+}
