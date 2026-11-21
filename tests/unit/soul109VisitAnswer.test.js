@@ -29,6 +29,7 @@ const { parseVisitQuestion } = require('../../services/visitTimeIntent');
 const { POSSIBLE: POS, NOT_POSSIBLE: NOT, NEEDS: NEEDS } = V.VERDICT;
 const SENT_POS = '확인된 정규 운영조건으로는 이용 가능한 시간대예요. 당일 운영은 별도로 확인해 주세요.';
 const SENT_NOT = '확인된 정규 운영조건상 해당 시간에는 이용하기 어려워요.';
+const DATE_NOT = '확인된 정규 운영기간 기준으로는 그 날짜의 공연을 보장하기 어려워요.';
 const SENT_NEEDS = '운영시간이나 이용조건이 충분히 확인되지 않아 가능 여부를 단정하기 어려워요.';
 
 // 고객 문장에 내부 판단 값·개발 코드가 새면 실패
@@ -51,7 +52,7 @@ describe('§109 — 요구 질문 10개 (고정 시각 2026-11-21 10:00 Asia/Seo
   test('2. 오늘 음악분수 볼 수 있어? → 11월은 정규 운영기간 밖, 공연 보장 없음', () => {
     const r = A.buildVisitTimeAnswer('오늘 음악분수 볼 수 있어?');
     expect(r.verdict).toBe(NOT);
-    expect(r.text.startsWith(SENT_NOT)).toBe(true);
+    expect(r.text.startsWith(DATE_NOT)).toBe(true);
     expect(r.text).toContain('11월은 음악분수 정규 운영기간(3~10월) 밖이라 공연을 보장하지 않아요');
   });
 
@@ -191,7 +192,7 @@ describe('§109 — 고객 문장 비노출·공개 경계', () => {
   test('세 템플릿 외 판정 문장을 쓰지 않는다', () => {
     for (const q of SAMPLE) {
       const r = A.buildVisitTimeAnswer(q);
-      expect([SENT_POS, SENT_NOT, SENT_NEEDS]).toContain(r.text.split('\n')[0]);
+      expect([SENT_POS, SENT_NOT, DATE_NOT, SENT_NEEDS]).toContain(r.text.split('\n')[0]);
     }
   });
 
@@ -241,7 +242,7 @@ describe('§109 — handleTravelRequest 연결 (고객 응답 경로)', () => {
   test('오늘 음악분수 → 방문시간 답변 (PLACE_SPECIFIC_QUERY), 추천 엔진 미호출', async () => {
     const r = await ask('오늘 음악분수 볼 수 있어?');
     expect(r.payload.status).toBe('PLACE_SPECIFIC_QUERY');
-    expect(r.payload.message_ko.startsWith(SENT_NOT)).toBe(true);
+    expect(r.payload.message_ko.startsWith(DATE_NOT)).toBe(true);
     expect(r.payload.message_ko).toContain('11월은 음악분수 정규 운영기간(3~10월) 밖');
     expect(travelGuideSvc.recommend).not.toHaveBeenCalled();
   });

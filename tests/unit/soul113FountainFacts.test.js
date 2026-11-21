@@ -19,6 +19,7 @@ describe('§113 F2 — 음악분수 날짜 답변 정보 복원', () => {
     const lines = r.text.split('\n');
     expect(['확인된 정규 운영조건으로는 이용 가능한 시간대예요. 당일 운영은 별도로 확인해 주세요.',
       '확인된 정규 운영조건상 해당 시간에는 이용하기 어려워요.',
+      '확인된 정규 운영기간 기준으로는 그 날짜의 공연을 보장하기 어려워요.',
       '운영시간이나 이용조건이 충분히 확인되지 않아 가능 여부를 단정하기 어려워요.']).toContain(lines[0]);
     expect(r.text).toContain(K.fountain_regular_season_ko);
     expect(r.text).toContain(K.floor_fountain_season_ko);

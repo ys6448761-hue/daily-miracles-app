@@ -96,8 +96,8 @@ describe('식당 시간 질문은 LLM 이해 단계를 거치지 않고 결정�
 
   test('내일 아침 (기본 시각 08:00 표시), 같은 세션 전 턴 참조 로직은 그대로', async () => {
     const r = await req('내일 아침에 갈 식당을 추천해 줘.');
-    expect(r.payload.message_ko).toContain('화요일 08:00 기준');
-    expect(r.payload.message_ko).toContain('식사 시점 기본 시각');
+    expect(r.payload.message_ko).toContain('화요일 08:00쯤을 기준으로 봤어요');
+    expect(r.payload.message_ko).toContain('정확한 시각을 알려주시면 다시 확인할게요');
   });
 });
 

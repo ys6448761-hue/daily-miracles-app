@@ -100,7 +100,7 @@ describe('고객 질문 10종 (Asia/Seoul)', () => {
     expect(p.munmeokji.visit.day).toBe('tue');
     expect(p.munmeokji.visit.time).toBe('08:00');
     expect(p.munmeokji.visit.source).toBe('SLOT_DEFAULT');
-    expect(p.message_ko).toContain('화요일 08:00 기준');
+    expect(p.message_ko).toContain('화요일 08:00쯤을 기준으로 봤어요');
     expect(p.message_ko).toContain('명동게장본관');
     expect(p.message_ko).not.toContain('풍산식당');
   });

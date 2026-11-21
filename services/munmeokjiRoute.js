@@ -66,6 +66,17 @@ function hoursText(rec, visit) {
   return `${s.open}~${s.close}${br}`;
 }
 
+// §128 B2/B4: 요청하지 않은 현재 시각은 고객 문구에 노출하지 않는다. 시각 판단 정책 (게이트) 은 바꾸지 않고 표시 문구만 바꾼다.
+const CLOCK_REQUEST_RE = /지금|현재|바로/;
+function basisLine(visit, message) {
+  if (visit.source === 'NOW' && !CLOCK_REQUEST_RE.test(String(message || ''))) {
+    return `${visit.dayLabel}요일 기준으로 봤어요. 방문 시각을 알려주시면 그 시각에 맞춰 다시 확인할게요.`;
+  }
+  if (visit.source === 'SLOT_DEFAULT') {
+    return `${visit.dayLabel}요일 ${visit.time}쯤을 기준으로 봤어요. 정확한 시각을 알려주시면 다시 확인할게요.`;
+  }
+  return `${visit.dayLabel}요일 ${visit.time} 기준 (${sourceLine(visit)}).`;
+}
 function sourceLine(visit) {
   if (visit.source === 'NOW') return '지금 시각';
   if (visit.source === 'EXPLICIT') return '말씀하신 시각';
@@ -146,10 +157,11 @@ function buildMunmeokjiAnswer({ sessionId, message, rows, now = new Date(), devP
   const visit = intent.parseVisit(message, now);
   const companion = intent.parseCompanion(message);
   const cuisine = intent.parseCuisine(message);
-  const basis = `${visit.dayLabel}요일 ${visit.time} 기준 (${sourceLine(visit)}).`;
+  const basis = basisLine(visit, message);
 
   if (visible.length === 0) {
-    return payloadOf(sessionId, `${basis}\n지금 확인된 음식점 정보가 없어요. 확인되지 않은 식당은 추천하지 않았어요.`, {
+    const soloNote = companion === 'solo' ? '\n1인 주문 가능 여부는 확인되지 않았어요.' : '';
+    return payloadOf(sessionId, `${basis}\n지금 확인된 음식점 정보가 없어요. 확인되지 않은 식당은 추천하지 않았어요.${soloNote}`, {
       munmeokji: { visit, companion, cuisine, kept: [], excluded: {} },
     });
   }

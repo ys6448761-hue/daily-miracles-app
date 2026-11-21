@@ -28,7 +28,7 @@ const { classifyFastPath } = require('./soulFastPath');
 const munmeokjiIntent = require('./munmeokjiIntent'); // §81 머먹지 식당 질문 의도 (결정적 파싱)
 const { detectRainyIntent } = require('./travelWeatherIntent'); // §88 고객 메시지의 우천 신호 → 기존 _passesWeather 필터 연결
 const { isCustomerPublicPlace } = require('./touristPublicGate'); // §106 고객 응답 조회 경로 공개 판단
-const { buildVisitTimeAnswer, isGeneralNowQuestion, GENERAL_NOW_NOTICE } = require('./visitTimeAnswer'); // §109 방문시간 판단 고객 답변 (해당 질문만 처리) · §110 지금 둘러볼 곳 안내 문구
+const { buildVisitTimeAnswer, isGeneralNowQuestion, generalNowPlaceNotes, GENERAL_NOW_NOTICE } = require('./visitTimeAnswer'); // §109 방문시간 판단 고객 답변 (해당 질문만 처리) · §110 지금 둘러볼 곳 안내 문구
 // §106: 고객 응답에 쓰는 장소 조회. 명시 허용 목록 밖 장소는 null 로 취급해 이름·상세를 노출하지 않는다.
 // 관리·내부 조회는 travelGuideService.getPlaceByCode 를 그대로 쓴다 (변경 없음).
 async function _getCustomerPlace(code) {
@@ -4039,7 +4039,7 @@ const _VERIFIED_KNOWLEDGE_TEXT = JSON.stringify({ ..._PLACE_KNOWLEDGE, _sea_view
 async function handleTravelRequest(args) {
   const result = await _handleTravelRequestCore(args);
   if (result && result.payload && typeof result.payload.message_ko === 'string' && isGeneralNowQuestion(args.message)) {
-    result.payload.message_ko = `${result.payload.message_ko}\n\n${GENERAL_NOW_NOTICE}`;
+    result.payload.message_ko = `${result.payload.message_ko}\n\n${GENERAL_NOW_NOTICE}${generalNowPlaceNotes(result.payload.places).map((n) => `\n${n}`).join('')}`;
   }
   return result;
 }

@@ -78,6 +78,9 @@ function _reasonLines(res, ctx) {
   return [...new Set(lines)];
 }
 
+// §128 B3: 날짜만 주어진 분수 질문의 정규 운영기간 밖 문구 (시각 표현 없음, 공연 보장 없음).
+const DATE_ONLY_FOUNTAIN_NOT = '확인된 정규 운영기간 기준으로는 그 날짜의 공연을 보장하기 어려워요.';
+
 /**
  * §113 F2: 음악분수·바닥분수 날짜 답변에 §97 검증 설명을 되돌린다.
  * 문구 원본은 soyeowoolService 의 검증 Knowledge (verifiedKnowledgeText) 를 단일 출처로 쓴다.
@@ -97,7 +100,7 @@ function _fountainFactLines() {
 }
 
 function _compose(res, ctx) {
-  const lines = [SENTENCE[res.verdict]];
+  const lines = [ctx.sentenceOverride || SENTENCE[res.verdict]];
   if (res.verdict === VERDICT.POSSIBLE) {
     if (ctx.possibleLine) lines.push(ctx.possibleLine);
   } else {
@@ -168,6 +171,8 @@ function _answerExperience(q, nowAt) {
       input = { date: `${year}-${_pad2(at.month)}-01`, time: null };
     }
     res = input ? evaluateExperience(exp, input, {}) : _missingResult(at);
+    // §128 B3: 시각 없이 날짜만 물은 경우에는 "해당 시간에는" 대신 날짜·계절 문구를 쓴다.
+    if (res.verdict === VERDICT.NOT_POSSIBLE && !at.time) ctx.sentenceOverride = DATE_ONLY_FOUNTAIN_NOT;
   } else if (!at.date || !at.time) {
     const extra = exp.kind === 'open_area' ? ['NIGHT_WALK_UNVERIFIED'] : [];
     res = _missingResult(at, extra);
@@ -211,4 +216,19 @@ function buildVisitTimeAnswer(message) {
   return { text: out.text, verdict: out.verdict, kind: q.type };
 }
 
-module.exports = { buildVisitTimeAnswer, isGeneralNowQuestion, setVisitClock, SENTENCE, REASON_KO, GENERAL_NOW_NOTICE };
+/**
+ * §128 B1: "지금 둘러볼 곳" 추천 응답에 포함된 장소 중 개방 시각 출처 충돌이 있는 장소만 짧게 알린다.
+ * 검증 상태가 없는 장소에는 문구를 덧붙이지 않는다.
+ */
+function generalNowPlaceNotes(places) {
+  const out = [];
+  for (const p of Array.isArray(places) ? places : []) {
+    const rec = getFacility(p && p.place_code);
+    if (!rec || !rec.conflict_note_ko) continue;
+    const line = `${rec.name_ko}: ${rec.conflict_note_ko}`;
+    if (!out.includes(line)) out.push(line);
+  }
+  return out;
+}
+
+module.exports = { buildVisitTimeAnswer, isGeneralNowQuestion, generalNowPlaceNotes, setVisitClock, SENTENCE, REASON_KO, GENERAL_NOW_NOTICE, DATE_ONLY_FOUNTAIN_NOT };
