@@ -78,6 +78,24 @@ function _reasonLines(res, ctx) {
   return [...new Set(lines)];
 }
 
+/**
+ * §113 F2: 음악분수·바닥분수 날짜 답변에 §97 검증 설명을 되돌린다.
+ * 문구 원본은 soyeowoolService 의 검증 Knowledge (verifiedKnowledgeText) 를 단일 출처로 쓴다.
+ * 종료 시각은 확정하지 않고, 연육교·산책은 분수와 별도 조건이라고만 말한다.
+ * (지연 require: soyeowoolService 가 이 모듈을 불러오므로 모듈 로드 시점에는 require 하지 않는다.)
+ */
+function _fountainFactLines() {
+  const k = JSON.parse(require('./soyeowoolService').verifiedKnowledgeText).odongdo || {};
+  return [
+    k.fountain_regular_season_ko,
+    k.floor_fountain_season_ko,
+    k.fountain_weather_ko,
+    '공연 종료 시각은 공식 안내 간 차이가 있어 확정하지 않아요. 방문 전 여수시 공식 안내를 확인해 주세요.',
+    k.night_walk_ko,
+    '그날 공연 여부는 실시간으로 확인하지 않았어요.',
+  ].filter(Boolean);
+}
+
 function _compose(res, ctx) {
   const lines = [SENTENCE[res.verdict]];
   if (res.verdict === VERDICT.POSSIBLE) {
@@ -85,6 +103,7 @@ function _compose(res, ctx) {
   } else {
     if (ctx.extraLines) lines.push(...ctx.extraLines);
     lines.push(..._reasonLines(res, ctx));
+    if (ctx.tailLines) lines.push(...ctx.tailLines);
   }
   return { text: lines.join('\n'), verdict: res.verdict };
 }
@@ -140,6 +159,7 @@ function _answerExperience(q, nowAt) {
   if (exp.kind === 'fountain' || exp.kind === 'floor_fountain') {
     ctx.seasonText = _monthRangeText(exp.months);
     ctx.month = at.date ? Number(at.date.slice(5, 7)) : at.month;
+    ctx.tailLines = _fountainFactLines();
     let input = null;
     if (at.date) {
       input = { date: at.date, time: at.time };

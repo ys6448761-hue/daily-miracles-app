@@ -1036,7 +1036,8 @@ class TravelGuideService {
     // "부담 없이" removed: avg_stay_minutes is verified stay time, not walking burden.
     const timeIsMainIntent = !pref && !timeOfDay && !budget;
     if (timeIsMainIntent && timeMin && place.avg_stay_minutes) {
-      parts.push(`${place.avg_stay_minutes}분 정도 둘러볼 수 있어요`);
+      // §113 F1: 계획용 참고 시간 (실제 방문 가능 여부·이동시간·일정 내 완료를 보장하지 않음). 데이터 값 불변.
+      parts.push(`계획할 때 참고할 체류시간은 약 ${place.avg_stay_minutes}분이에요`);
     }
 
     // Photo preference — specific to photo intent only
