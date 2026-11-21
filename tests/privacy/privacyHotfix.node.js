@@ -5,6 +5,8 @@
 
 const assert = require('assert');
 const Module = require('module');
+const { installNetworkGuard, assertMockActive, MOCK_SENTINEL } = require('./networkGuard'); // §122: 외부 네트워크 fail-closed 차단 + Mock 표식
+installNetworkGuard(); // §122: 이 줄 이후 모든 외부 전송 경로는 차단된다 (fail-closed)
 
 // ── OpenAI 가짜 모듈: 외부로 나가는 payload를 모두 기록한다 ──
 const sent = [];
@@ -12,6 +14,7 @@ const origLoad = Module._load;
 Module._load = function (request, ...rest) {
   if (request === 'openai') {
     return {
+      __privacyFake: MOCK_SENTINEL, // §122: Mock 고유 표식
       OpenAI: class {
         constructor() {
           this.chat = {
@@ -29,6 +32,7 @@ Module._load = function (request, ...rest) {
   return origLoad.call(this, request, ...rest);
 };
 
+assertMockActive(require('openai')); // §122: Mock 활성 확인 (서비스 로드 이전, 실패 시 즉시 종료, 실제 클라이언트 생성 없음)
 const { sanitizeForExternal } = require('../../services/soulPrivacyGuard');
 const contextExtraction = require('../../services/contextExtractionService');
 const { extractSharedJourney } = require('../../services/sharedJourneyService');
