@@ -3256,7 +3256,7 @@ async function _handleTravelRequestCore({ message, sessionId, hotelId, principal
   // PHX-SOUL-QA-001 H1 (Hybrid V1, 기본 비활성): 인사·공감·일반 상식은 조건 추출 없이 직접 답한다.
   // 장소·도시·PSQ·여정 게이트를 통과한 뒤에만 도달하므로 기존 게이트 순서는 바뀌지 않는다.
   if (isHybridV1Enabled() && !_isPreviousTurnReference(message)
-      && classifyDirect(message, _detectPlacesInMessage(message).length)) {
+      && !detectRainyIntent(message) && classifyDirect(message, _detectPlacesInMessage(message).length)) { // §117: 우천 관광지 질문은 일반 LLM 조언으로 우회하지 않는다
     const directText = await generateDirectReply(message);
     if (directText) {
       return { ok: true, payload: {
@@ -3281,7 +3281,7 @@ async function _handleTravelRequestCore({ message, sessionId, hotelId, principal
   // PHX-SOUL-QA-001 Adaptive General Advice (Hybrid V1, 기본 비활성): 규칙이 놓친 일반 여행 조언만 LLM 1회로 분류·답변한다.
   // GENERAL_ANSWER일 때만 직접 답하고, 그 외 route나 실패는 기존 흐름으로 넘긴다. 응답은 라우트에서 가드를 거친다.
   if (isHybridV1Enabled() && !_isPreviousTurnReference(message)
-      && eligibleForAdaptive(sanitizeForExternal(message).text, _detectPlacesInMessage(message).length)) {
+      && !detectRainyIntent(message) && eligibleForAdaptive(sanitizeForExternal(message).text, _detectPlacesInMessage(message).length)) { // §117: 우천 관광지 질문은 일반 LLM 조언으로 우회하지 않는다
     const _ad = await adaptiveGeneralAnswer(message);
     if (_ad && _ad.route === 'GENERAL_ANSWER' && _ad.answer) {
       return { ok: true, payload: {
