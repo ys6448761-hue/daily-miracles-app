@@ -28,6 +28,7 @@ const { classifyFastPath } = require('./soulFastPath');
 const munmeokjiIntent = require('./munmeokjiIntent'); // §81 머먹지 식당 질문 의도 (결정적 파싱)
 const { detectRainyIntent } = require('./travelWeatherIntent'); // §88 고객 메시지의 우천 신호 → 기존 _passesWeather 필터 연결
 const { isCustomerPublicPlace } = require('./touristPublicGate'); // §106 고객 응답 조회 경로 공개 판단
+const { buildVisitTimeAnswer, isGeneralNowQuestion, GENERAL_NOW_NOTICE } = require('./visitTimeAnswer'); // §109 방문시간 판단 고객 답변 (해당 질문만 처리) · §110 지금 둘러볼 곳 안내 문구
 // §106: 고객 응답에 쓰는 장소 조회. 명시 허용 목록 밖 장소는 null 로 취급해 이름·상세를 노출하지 않는다.
 // 관리·내부 조회는 travelGuideService.getPlaceByCode 를 그대로 쓴다 (변경 없음).
 async function _getCustomerPlace(code) {
@@ -2824,7 +2825,7 @@ async function _handleJourneyDecision({ decisionType, message, soulContext, conv
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
-async function handleTravelRequest({ message, sessionId, hotelId, principal, explicit_context = {} }) {
+async function _handleTravelRequestCore({ message, sessionId, hotelId, principal, explicit_context = {} }) {
   // PHX-SOUL-QA-001 §29 (Feature Flag와 무관): 식별자·인증정보가 제거되지 않으면 외부 LLM 호출 없이 안내만 반환한다.
   if (sanitizeForExternal(message).blocked) {
     return { ok: true, payload: {
@@ -2867,6 +2868,11 @@ async function handleTravelRequest({ message, sessionId, hotelId, principal, exp
   // 기존 Discovery / Journey / PSQ 경로는 건드리지 않고, 명확한 경우만 먼저 분기한다.
   if (_isPreviousTurnReference(message)) {
     return { ok: true, payload: _buildContextUnavailablePayload(sessionId) };
+  }
+  // §109: 방문시간 판단 고객 답변. 장소·경험 + 날짜/시각/지금/오늘 + 이용 가능 질문에만 답하고, 그 밖(식당·우천·일반 추천)은 null 로 기존 경로에 맡긴다.
+  const _visitTimeAnswer = buildVisitTimeAnswer(message);
+  if (_visitTimeAnswer) {
+    return { ok: true, payload: { session_id: sessionId, understood_context: {}, places: [], why_details: [], message_ko: _visitTimeAnswer.text, status: 'PLACE_SPECIFIC_QUERY', presentation_mode: 'PLACE_KNOWLEDGE', quote: null, route: null, shared_journey: null, timestamp: new Date().toISOString(), next_options: [] } };
   }
   // §97 M6/K1: 오동도 음악분수 질문은 관광지 시설 질문이다 (식당 '저녁' 오인식 방지).
   if (_isOdongdoFountainQuestion(message)) {
@@ -4028,5 +4034,14 @@ function buildFactFallback(message) {
 // 시각 검증용 지식 본문 (가드 전용, 응답에 포함되지 않음)
 // §70: 바다 전망 카페 Knowledge 도 검증 corpus 에 포함 (응답 가드가 카페 영업시간을 검증할 수 있도록).
 const _VERIFIED_KNOWLEDGE_TEXT = JSON.stringify({ ..._PLACE_KNOWLEDGE, _sea_view_cafes: _SEA_VIEW_CAFE_KNOWLEDGE });
+
+// §110: "지금 둘러볼 곳" 추천 응답에는 운영 확인 한계 안내를 붙인다 (추천 경로 자체는 변경하지 않음).
+async function handleTravelRequest(args) {
+  const result = await _handleTravelRequestCore(args);
+  if (result && result.payload && typeof result.payload.message_ko === 'string' && isGeneralNowQuestion(args.message)) {
+    result.payload.message_ko = `${result.payload.message_ko}\n\n${GENERAL_NOW_NOTICE}`;
+  }
+  return result;
+}
 
 module.exports = { handleTravelRequest, buildFactFallback, verifiedKnowledgeText: _VERIFIED_KNOWLEDGE_TEXT };
