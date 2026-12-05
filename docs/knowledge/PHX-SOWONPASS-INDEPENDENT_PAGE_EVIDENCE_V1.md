@@ -56,8 +56,8 @@ Implementation Status: READY (Founder 로컬 구현·테스트 승인 — 2026-1
 - 소스 검사: `npx jest tests/unit/sowonPassIndependentPage.test.js` → **12/12 통과**
 - 프런트엔드 빌드: `npx vite build` (dreamtown-frontend) → **성공** (기존 청크 크기 경고만 출력)
 - 케니 패널 동등성: 문구 키 집합 ko/en 동일 (테스트), 케니 호출부 `<SowonPassPanel t={t} lang={lang} />` 무변경 (테스트)
-- 미완료: **화면 캡처(375px·1280px)** — 로컬 headless Edge에서 SPA가 어떤 경로(`/`, `/kenny` 포함)에서도 `#root`를 채우지 않아 확인하지 못함. 외부 스크립트(카카오 SDK, GA)·환경 변수 미주입 등 실행 환경 원인으로 보이나 **원인 미확정**. 로컬 `npm run dev` 등 브라우저 직접 확인이 필요함.
-- 미완료: **네트워크 0건 확인 (런타임)** — 소스 검사로 페이지·패널이 `fetch` 1개(GET `/api/dt/benefits/starlight`)만 쓰는 것만 확인. 런타임 측정은 하지 않음. (index.html의 카카오·GA 스크립트는 기존 앱 공통 동작)
+- 화면 캡처: 운영 구조 재현 서버 + 모의 데이터로 375px·1280px 캡처 완료 (보완 §4). 375px은 헤드리스 창 폭 영향이 있을 수 있어 **실기기 확인 필요**.
+- 요청 기록: 진입 시 GET `/api/dt/benefits/starlight` 1건만 (보완 §3).
 
 ## 남은 위험
 
@@ -78,3 +78,34 @@ Implementation Status: READY (Founder 로컬 구현·테스트 승인 — 2026-1
 
 - 상태: BLOCKED (화면 확인 및 데이터 확인 대기)
 - 전역 Project State(`memory/MEMORY.md`)는 이번 세션에서 덮어쓰지 않았다.
+
+## 보완 (2026-12-05): 운영 경로 호환성 · 여정 오버레이 · 발급 노출 확인
+
+### 1. 운영 구조 (코드 근거)
+- Vite base: `dreamtown-frontend/vite.config.js:6` `base: '/dreamtown/'`. Render buildCommand(`render.yaml:5`)가 기본 설정으로 빌드하므로 운영 산출물의 자산 경로는 `/dreamtown/assets/...`다 (dist 산출물 확인).
+- React Router: `BrowserRouter`, basename 없음 (src 전체 검색 0건). 라우트는 실제 URL pathname `/sowon-pass` 기준으로 매칭된다.
+- 서버 (`server.js`): `/dreamtown` 마운트 + 루트 정적 서빙 (3679~3692행). `DT_SPA_ROUTES` 화이트리스트(3700~3750행)에는 `/kenny`가 있고 `/sowon-pass`는 없다.
+- 그러나 화이트리스트 뒤 SPA catch-all (4065~4075행): `/^(?!\/api\/).*$/` GET → index.html. 따라서 `/sowon-pass` 직접 접속과 새로고침은 서버 설정 변경 없이 index.html을 받는다.
+- **판정**: `app.dailymiracles.kr/sowon-pass` 직접 접속·새로고침 경로 호환 — 코드 기준 가능. 운영 HTTP 응답은 서버 기동 금지 지시로 **실측하지 않음**. 화이트리스트 추가는 필요하지 않다 (이번 변경에는 포함하지 않음).
+- 임시 루트 base 빌드와 앞선 미리보기 404는 운영과 다른 조건 때문이었다: (a) `vite preview`에는 서버의 catch-all이 없고, (b) 미리보기는 `/dreamtown/sowon-pass`로 열었다. 운영 구조(기본 base, `/dreamtown` 마운트, catch-all)를 재현한 서버로 다시 검증했다 (아래 §3~§4).
+
+### 2. 발견·수정: 여정 오버레이가 소원패스 페이지에 뜸
+- `JourneySceneEngine`은 `App.jsx`에서 전역 마운트된다. 제외 목록(`SOUL_PATH_PREFIXES`)에 없는 경로에서는 시간 후 케이블카 여행 제안 카드("케이블카에서 천천히 내려다보는 시간", CTA "이 순간 이어가기")가 뜬다. CTA는 API를 호출하지 않고 `conversion_action` 이벤트만 기록한다.
+- 조치: `components/JourneySceneEngine.jsx` 제외 목록에 `'/sowon-pass'` 추가 (`/kenny`와 같은 방식). **계획 밖 변경이므로 Founder 인지 필요.**
+
+### 3. 런타임 확인 (운영 구조 재현 서버, 백엔드·DB 없음)
+- `/sowon-pass`: 브랜드 헤더 렌더 ✅, 케이블카 제안 0건 ✅, 여정 오버레이 0건 ✅. 패널은 API 404 때문에 "혜택 정보를 불러오지 못했어요." 표시 (백엔드 부재로 인한 예상 결과).
+- `/kenny`: 여정 오버레이 0건 (기존 제외 유지) ✅.
+- 요청 기록 (페이지 진입): `GET /api/dt/benefits/starlight?city_code=yeosu` 1건 + 정적 자산. 쿠폰 발급·사용·관리자·PIN 관련 요청 0건 ✅.
+
+### 4. 모의 데이터 확인 (로컬 가짜 응답, 운영 DB 아님)
+- 확정 업체(has_coupon=true) 혜택 문구 노출 ✅
+- 미확정 업체(has_coupon=false) 혜택 문구 노출 0건 ✅, "제휴 혜택은 준비 중이에요." 표시 ✅
+- 발급·받기·이용하기 문구 0건 ✅, 요청은 공개 GET 1건 ✅
+- 캡처(로컬 임시 경로, 저장소 미포함): 375px·1280px. 1280px은 정상 배치. 375px은 오른쪽 잘림이 보여 헤드리스 창 폭 영향인지 확인되지 않음 → 실기기 확인 필요.
+
+### 5. 여전히 미확인
+- 운영 DB의 실제 확정·미확정 행 (운영 DB 접속 안 함).
+- 운영 HTTP 응답 (서버 기동 금지).
+- `/kenny` 패널의 런타임 혜택 표시 (패널 클릭 필요, 소스 동등성만 확인). 케니는 미확정 혜택을 기존대로 노출한다 (정책 결정 대기).
+- 375px 실기기 레이아웃.

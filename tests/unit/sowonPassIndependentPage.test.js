@@ -95,3 +95,24 @@ describe('/kenny 패널 추출 — 동작·문구 보존', () => {
     expect(block('ko')).toEqual(block('en'));
   });
 });
+
+describe('여정 오버레이 제외 — 소원패스 페이지에 케이블카 제안·쿠폰 카드 미노출', () => {
+  const JSE = read('dreamtown-frontend/src/components/JourneySceneEngine.jsx');
+
+  test('SOUL_PATH_PREFIXES 에 /sowon-pass 가 있고 기존 /kenny 제외는 유지된다', () => {
+    expect(JSE).toContain("const SOUL_PATH_PREFIXES = ['/muyojeong', '/soul/', '/kenny', '/sowon-pass'];");
+  });
+
+  test('오버레이 비활성 가드(isSoulPath → return null)가 그대로 있다', () => {
+    expect(JSE).toMatch(/if \(isSoulPath\(\)\) return null;/);
+  });
+});
+
+describe('발급·사용 버튼 없음 (페이지 진입 기준)', () => {
+  test('페이지·패널에 button onClick 중 탭 전환 외 핸들러가 없다', () => {
+    const handlers = [...(PAGE + PANEL).matchAll(/onClick=\{([^}]*)\}/g)].map((m) => m[1]);
+    for (const h of handlers) {
+      expect(h).toMatch(/handleAreaTab|setActiveCategory/);
+    }
+  });
+});
