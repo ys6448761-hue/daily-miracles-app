@@ -179,6 +179,8 @@ router.get('/products', async (req, res) => {
 // ── POST /purchase ── 구매 처리 (결제 완료 콜백) ─────────────────────
 // Body: { user_id, product_type, pg_order_id?, pg_tid? }
 router.post('/purchase', async (req, res) => {
+  // 긴급 보안 조치: 서버 측 결제 검증 전까지 구매 완료 처리 비활성화 (/purchase)
+  return res.status(503).json({ error: '구매 처리가 일시 중단되었습니다.', errorCode: 'PURCHASE_TEMPORARILY_DISABLED' });
   const { user_id, product_type, pg_order_id, pg_tid } = req.body ?? {};
 
   if (!user_id || !product_type) {
@@ -337,6 +339,8 @@ router.post('/event', async (req, res) => {
 // ── POST /payment/success ── 나이스페이 콜백 호환 ────────────────────
 // 기존 nicepayRoutes.js와 분리 — AI 전용 콜백 처리
 router.post('/payment-success', async (req, res) => {
+  // 긴급 보안 조치: 서버 측 결제 검증 전까지 구매 완료 처리 비활성화 (/payment-success)
+  return res.status(503).json({ error: '구매 처리가 일시 중단되었습니다.', errorCode: 'PURCHASE_TEMPORARILY_DISABLED' });
   const { user_id, product_type, orderId, tid } = req.body ?? {};
   req.body = { user_id, product_type, pg_order_id: orderId, pg_tid: tid };
   // /purchase 핸들러 재사용

@@ -19,7 +19,8 @@ const { makeLogger } = require('../utils/logger');
 const log      = makeLogger('agentMetrics');
 
 function requireAdmin(req, res, next) {
-  const key = req.headers['x-admin-key'] ?? req.query.admin_key;
+  // 헤더 전용 (쿼리스트링 키 fallback 제거 — 긴급 보안 조치)
+  const key = req.headers['x-admin-key'];
   if (!process.env.ADMIN_API_KEY) {
     return res.status(503).json({ error: 'admin disabled — ADMIN_API_KEY not configured' });
   }
@@ -29,7 +30,7 @@ function requireAdmin(req, res, next) {
 
 // ── POST /api/ops/metrics — 이벤트 기록 ──────────────────────────
 // Body: { task_id, event_type, value, session_id?, operator? }
-router.post('/', async (req, res) => {
+router.post('/', requireAdmin, async (req, res) => {
   const { task_id, event_type, value = {}, session_id, operator } = req.body ?? {};
 
   if (!task_id || !event_type) {

@@ -125,36 +125,7 @@ async function resolveSubject(req) {
     return { error: 'INVALID_TOKEN', message: '유효하지 않은 토큰입니다' };
   }
 
-  // 2. 직접 subject_id (레거시/관리자용)
-  const subject_id = req.body.subject_id || req.query.subject_id;
-  const subject_type = req.body.subject_type || req.query.subject_type || 'trial';
-
-  if (subject_id) {
-    // 관리자 키 확인 (선택적 보안 강화)
-    const adminKey = req.headers['x-admin-key'] || req.query.admin_key;
-    if (adminKey === process.env.ADMIN_API_KEY) {
-      return { subject_type, subject_id };
-    }
-
-    // 관리자 키 없으면 trial 존재 여부만 확인
-    try {
-      const result = await db.query(
-        'SELECT id, ref_code FROM trials WHERE id = $1::integer',
-        [subject_id]
-      );
-      if (result.rows.length > 0) {
-        return {
-          subject_type,
-          subject_id,
-          refCode: result.rows[0].ref_code
-        };
-      }
-    } catch (e) {
-      // 숫자가 아닌 경우 등
-    }
-
-    return { error: 'SUBJECT_NOT_FOUND', message: '대상을 찾을 수 없습니다' };
-  }
+  // subject_id 단독 인증은 허용하지 않는다 (긴급 보안 조치: 본인 인증 없는 이력·포인트 접근 차단)
 
   return { error: 'NO_AUTH', message: '인증 정보가 필요합니다' };
 }
@@ -481,7 +452,14 @@ router.get('/status', asyncHandler(async (req, res) => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 router.get('/history', asyncHandler(async (req, res) => {
-  const { subject_type = 'trial', subject_id, days = '7' } = req.query;
+  const { days = '7' } = req.query;
+
+  // 긴급 보안 조치: 토큰 인증 필수. 요청의 subject_id 는 신뢰하지 않는다.
+  const subject = await resolveSubject(req);
+  if (subject.error) {
+    return res.status(401).json({ success: false, error: subject.message, errorCode: subject.error });
+  }
+  const { subject_type, subject_id } = subject;
 
   if (!subject_id) {
     return res.status(400).json({
