@@ -75,6 +75,7 @@ router.get('/route/:route', async (req, res) => {
        JOIN dt_partners pt ON b.partner_id   = pt.id
        WHERE pb.product_id = ANY($1)
          AND b.is_active = true AND pt.is_active = true
+         AND pt.affiliation_status = 'confirmed'
        ORDER BY pb.product_id, pb.display_order`,
       [productIds]
     );
@@ -138,6 +139,7 @@ router.get('/:id', async (req, res) => {
        WHERE pb.product_id = $1
          AND b.is_active = true
          AND pt.is_active = true
+         AND pt.affiliation_status = 'confirmed'
          AND (b.valid_to IS NULL OR b.valid_to >= CURRENT_DATE)
        ORDER BY pb.display_order`,
       [product.id]

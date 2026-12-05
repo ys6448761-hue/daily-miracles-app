@@ -6,9 +6,10 @@
  *   location_group (hotel_vicinity | yeosu_city — 없으면 전체)
  *
  * 공개 정책:
- *   info_status=verified              → 업체 소개 카드 반환
- *   info_status=verified + affiliation_status=confirmed → has_coupon=true
- *   info_status=unverified            → 반환하지 않음
+ *   info_status=verified + affiliation_status=confirmed → 업체 카드·혜택 반환 (has_coupon=true)
+ *   그 외 (미확정 제휴, 정보만 검증)   → 반환하지 않음 (카드·혜택 문구 모두 비공개)
+ *   info_status 만으로는 제휴 확정으로 보지 않는다.
+ *   SQL 조건 + 응답 직전 JS 가드 이중 적용 (filterConfirmedPartners).
  */
 
 'use strict';
@@ -19,6 +20,11 @@ const db      = require('../database/db');
 const { makeLogger } = require('../utils/logger');
 
 const log = makeLogger('dtBenefitPublic');
+
+// 공개 응답에는 제휴가 확정된 업체만 남긴다. info_status 만으로는 확정으로 보지 않는다.
+function filterConfirmedPartners(rows) {
+  return (rows || []).filter(r => r && r.affiliation_status === 'confirmed' && r.info_status !== 'unverified');
+}
 
 // GET /api/dt/benefits/starlight
 router.get('/starlight', async (req, res) => {
@@ -65,15 +71,17 @@ router.get('/starlight', async (req, res) => {
        WHERE p.city_code    = $1
          AND p.is_active    = true
          AND p.info_status  = 'verified'
+         AND p.affiliation_status = 'confirmed'
          ${groupFilter}
        GROUP BY p.id
        ORDER BY p.name`,
       params
     );
 
-    // 그룹별 분류
-    const hotel_vicinity = rows.filter(r => r.location_group === 'hotel_vicinity');
-    const yeosu_city     = rows.filter(r => r.location_group === 'yeosu_city');
+    // 그룹별 분류 (제휴 확정 업체만 — SQL 조건과 별도로 응답 직전 한 번 더 거른다)
+    const confirmed = filterConfirmedPartners(rows);
+    const hotel_vicinity = confirmed.filter(r => r.location_group === 'hotel_vicinity');
+    const yeosu_city     = confirmed.filter(r => r.location_group === 'yeosu_city');
 
     res.json({ hotel_vicinity, yeosu_city });
   } catch (err) {
@@ -83,3 +91,4 @@ router.get('/starlight', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.filterConfirmedPartners = filterConfirmedPartners;

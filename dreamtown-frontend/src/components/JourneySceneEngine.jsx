@@ -111,7 +111,7 @@ function nl2br(text) {
 
 // ── SOUL/케니 경로 — JourneySceneEngine 비활성화 목록 ────────────────
 // 무여정, 케니호텔, SOUL Living Detail 경로에서는 DreamTown 여정 엔진 미작동
-const SOUL_PATH_PREFIXES = ['/muyojeong', '/soul/', '/kenny'];
+const SOUL_PATH_PREFIXES = ['/muyojeong', '/soul/', '/kenny', '/sowon-pass'];
 function isSoulPath() {
   const p = window.location.pathname;
   return SOUL_PATH_PREFIXES.some(prefix => p === prefix || p.startsWith(prefix + '?') || p.startsWith(prefix + '/'));
