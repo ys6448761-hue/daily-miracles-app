@@ -90,6 +90,7 @@ import TravelGuidePage from './pages/TravelGuidePage.jsx';
 import SoulCableCarPage from './pages/SoulCableCarPage.jsx';
 import MuyojeongHomePage from './pages/MuyojeongHomePage.jsx';
 import KennyHotelPage from './pages/KennyHotelPage.jsx';
+import SowonPassPage from './pages/SowonPassPage.jsx';
 import StarEntry from './pages/StarEntry.jsx';
 import StarlightCouponPage from './pages/StarlightCouponPage.jsx';
 import AdminStarlightCouponPage from './pages/AdminStarlightCouponPage.jsx';
@@ -134,6 +135,7 @@ export default function App() {
           <Route path="/muyojeong" element={<MuyojeongHomePage />} />
           {/* 케니호텔 전용 무여정 영업 시연판 (PHX-KENNY-003) — 로컬/시연 환경 한정 */}
           <Route path="/kenny" element={<KennyHotelPage />} />
+          <Route path="/sowon-pass" element={<SowonPassPage />} />
           {/* SOUL Living Detail Page — place-switching conversational experience */}
           <Route path="/soul/cable-car" element={<SoulCableCarPage />} />
           <Route path="/my-star"     element={<MyStarReturn />} />
