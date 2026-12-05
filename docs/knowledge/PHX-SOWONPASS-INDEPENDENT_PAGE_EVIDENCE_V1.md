@@ -274,3 +274,59 @@ Implementation Status: READY (Founder 로컬 구현·테스트 승인 — 2026-1
 
 ### Current Next Action (하나)
 Founder가 위 변경(미커밋)을 검토해 로컬 커밋 승인 여부를 결정하고, 공개 API 미확정 문구 반환을 서버에서 막을지 별도 승인한다.
+
+## 공개 혜택 API 미확정 노출 최소 수정 (2026-12-05, 로컬 커밋)
+
+### 1. 확인한 사실
+- 공개 엔드포인트 `GET /api/dt/benefits/starlight` (`routes/dtBenefitPublicRoutes.js`, `server.js:2417` 마운트).
+- 호출처: 프런트 `SowonPassPanel` 1곳 (`/kenny`, `/sowon-pass`). 서버 내부 호출은 없음.
+- 기존 쿼리 조건: `info_status='verified'`만 확인. 제휴 상태 조건이 없어 `affiliation_status`가 `negotiating`/`none`인 업체의 활성 혜택 문구가 그대로 응답에 포함되었다 (**결함 확인**).
+
+### 2. 변경 (로컬)
+- `routes/dtBenefitPublicRoutes.js` (15행 추가, 6행 제거)
+  - SQL에 `AND p.affiliation_status = 'confirmed'` 추가 (1차 조건).
+  - 응답 직전 `filterConfirmedPartners()`로 `affiliation_status === 'confirmed'`이고 `info_status !== 'unverified'`인 행만 남김 (2차 가드, 기본 거부).
+  - `info_status=verified`만으로는 확정으로 보지 않는다. 주석과 정책을 갱신했다.
+  - 응답 형태(`{hotel_vicinity, yeosu_city}`), 필드, 쿠폰·발급·PIN·관리자·COUPON_VENUE_ALLOWLIST·DB 스키마: **변경 없음**.
+- `tests/unit/dtBenefitPublicConfirmedOnly.test.js` (신규, 7건)
+  - SQL에 확정 조건 포함 확인.
+  - 확정만 / 미확정만 / 혼합 / 업체 없음 / verified만 있음 / 상태 필드 누락 케이스 검사. 모의 DB 사용, 운영 DB 접속 없음.
+
+### 3. 테스트 결과
+- 신규 라우트 테스트 **7/7 통과**. 원본(HEAD) 라우트로 실행하면 **4건 실패**(결함이 테스트로 잡힘을 확인).
+- `sowonPassIndependentPage.test.js` 18건과 합산 **25/25 통과**.
+
+### 4. 실제 라우트 + 프런트 연결 검증 (로컬, 모의 DB)
+실제 라우트 코드를 모의 DB와 함께 띄우고 프런트 빌드(현재 HEAD)를 프록시로 연결했다. 모의 DB는 SQL의 확정 조건을 적용한다.
+
+| 시나리오 | API 응답 | `/sowon-pass` | `/kenny`(소원패스 펼침) |
+|---|---|---|---|
+| 혼합 | 확정 업체 1곳만 | 확정 이름·혜택 표시, 미확정 0 | 동일 |
+| 미확정만 | `{hotel_vicinity:[],yeosu_city:[]}` | "제휴 혜택을 준비하고 있어요." 1회 | 동일 |
+| 업체 없음 | 빈 결과(200) | 정책 문구 1회 | 동일 |
+
+- 미확정 업체 이름·혜택 문구(`UNCONFIRMED-COPY-XYZ`) 노출: 세 시나리오 모두 **0건**.
+- 브랜드 헤더·케니 소원패스 헤더 정상 표시.
+
+### 5. 호환성·영향
+- 다른 호출처 없음 (프런트 패널 1곳, 결과 형태 동일).
+- 쿠폰 발급·사용·검증 API(`routes/starlightCouponRoutes.js`), 관리자 쿠폰 라우트, PIN, 중복 사용 방지, `COUPON_VENUE_ALLOWLIST`, 10자리 이용번호: **변경 없음** (diff 대상 아님).
+- 확정 업체의 공개 응답 형태는 유지된다.
+
+### 6. 잔여 위험 (출시 전 해결 필요)
+1. **다른 고객 노출 경로 (미수정, 별도 승인 필요)**
+   - `services/travelGuideService.js` `_getBenefitsForCafes()` (약 1090행): `affiliation_status` 조건 없이 카페 혜택 `display_copy`를 조회한다. CourseDisplay 등 고객 응답에 쓰일 수 있다.
+   - `services/travelGuideService.js` `_getBenefits()` (약 1112~1137행): SQL에 제휴 조건이 없고, 후처리는 업체명 "모이핀"+무료 혜택 1건만 제외한다. 제휴 상태 기준이 아니므로 미확정 업체 혜택이 그대로 남는다.
+   - `routes/dtProductRoutes.js` (약 74·136행): `dt_product_benefits` → `dt_benefits` 조인에 제휴 조건이 없어 상품 응답에 미확정 혜택 문구가 포함될 수 있다.
+   - 이들은 이번 승인 범위(공개 혜택 API) 밖이므로 수정하지 않았다. 출시 전 각각 영향 확인과 수정 승인이 필요하다.
+2. 운영 DB에 미확정 업체의 활성 혜택 행이 실제로 있는지 미확인 (운영 DB 접속 금지).
+3. 실서버 HTTP 응답 실측은 하지 않았다 (서버 기동 금지). 검증은 모의 DB 기반 로컬 라우트 실행이다.
+4. 확정 업체의 "이용 가능" 근거는 여전히 발급 허용 조건(`COUPON_VENUE_ALLOWLIST`)이 결정한다. 이번 변경은 허용 목록을 건드리지 않았다.
+
+### 7. Project State 구분
+- **검증됨**: 공개 API 확정 업체만 반환(SQL + JS 가드), 미확정 문구 응답 0, 프런트 세 시나리오 정상, 테스트 25/25.
+- **미해결**: 다른 고객 노출 경로 2곳(`travelGuideService`, `dtProductRoutes`), 운영 데이터 상태, 실서버 응답.
+- 로컬 미커밋 상태. 전역 `memory/MEMORY.md` 미변경.
+
+### Current Next Action (하나)
+Founder가 `travelGuideService`와 `dtProductRoutes`의 미확정 혜택 노출 경로 2곳을 같은 기준으로 수정할지 결정하고, 현재 공개 API 변경(미커밋)의 로컬 커밋을 승인한다.
