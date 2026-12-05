@@ -220,7 +220,7 @@ Implementation Status: READY (Founder 로컬 구현·테스트 승인 — 2026-1
   - 실기기 375px, 운영 HTTP 응답, 운영 DB 행 상태, 케니 실제 백엔드 데이터, 데스크톱 448px 셸 디자인 적정성
 - **Current Next Action (하나)**: Founder가 §3 질문(케니 소원패스 패널의 미확정 혜택 숨김 적용 여부, 미확정 업체 소개 카드 노출 여부)에 답하면 최소 수정안을 구현하고 로컬 검증 후 PR 여부를 판단한다.
 
-## 제휴 표시 정책 적용 (2026-12-05, 로컬 미커밋)
+## 제휴 표시 정책 적용 (2026-12-05, 로컬 커밋 (본 커밋))
 
 ### 정책
 1. 제휴 미확정 혜택의 구체적 제공 문구는 `/kenny`와 `/sowon-pass` 모두에서 표시하지 않는다.
@@ -326,7 +326,160 @@ Founder가 위 변경(미커밋)을 검토해 로컬 커밋 승인 여부를 결
 ### 7. Project State 구분
 - **검증됨**: 공개 API 확정 업체만 반환(SQL + JS 가드), 미확정 문구 응답 0, 프런트 세 시나리오 정상, 테스트 25/25.
 - **미해결**: 다른 고객 노출 경로 2곳(`travelGuideService`, `dtProductRoutes`), 운영 데이터 상태, 실서버 응답.
-- 로컬 미커밋 상태. 전역 `memory/MEMORY.md` 미변경.
+- 로컬 커밋 (본 커밋) 상태. 전역 `memory/MEMORY.md` 미변경.
 
 ### Current Next Action (하나)
 Founder가 `travelGuideService`와 `dtProductRoutes`의 미확정 혜택 노출 경로 2곳을 같은 기준으로 수정할지 결정하고, 현재 공개 API 변경(미커밋)의 로컬 커밋을 승인한다.
+
+## 세 조회 경로 읽기 전용 영향 점검 (2026-12-05, 코드 수정 없음, 로컬 커밋 (본 커밋))
+
+범위: `travelGuideService._getBenefitsForCafes()`, `travelGuideService._getBenefits()`, `dtProductRoutes`의 혜택 조인. 운영 DB 조회·환경변수 값 출력 없음. 수정 없음.
+
+### 1. 경로별 호출처와 고객 노출
+| 경로 | 호출처 (코드) | 고객 노출 | 미확정 문구 반환 (코드 기준) |
+|---|---|---|---|
+| A. `_getBenefitsForCafes()` → 카페 블록 `benefit.display_copy` | `_buildJourneyBlocks` → `recommend()`의 `course` → `POST /api/dt/travel/recommend` (`routes/travelGuideRoutes.js`); SOUL은 `soyeowoolService.js:1060,2033`이 `tgResult.course`를 응답에 실음 | `CourseDisplay.jsx:88-89`가 카페 블록 부제를 `⭐ {display_copy}`로 표시. 마운트: TravelGuidePage, SoulCableCarPage, MuyojeongHomePage | **예** (제휴 상태 무관하게 `is_active` 혜택을 붙임) |
+| B. `_getBenefits()` → `recommend()`의 `benefits` | `POST /api/dt/travel/recommend` | `TravelGuidePage.jsx:238-247`이 `title`, `partner_name`, `description` 표시 | **예** (업체명 기준 "모이핀 무료" 1건만 제외, 제휴 상태 조건 없음) |
+| C. `dtProductRoutes` `/:id`, `/route/:route` 혜택 조인 | `/:id`: `JourneyRecommendPage.jsx:73` (고객 상품 상세 "이번 여정에 담긴 작은 선물", `display_copy` 표시) **및** `AdminBenefitPage.jsx:476` (관리자가 같은 공개 엔드포인트로 혜택 연결 확인). `/route/:route`: 프런트 호출처 없음 | 상세 응답에 `display_copy`, `description`, `partner_name`, `partner_category` 포함 | **예** (`pt.is_active`만 확인, 제휴 조건 없음) |
+
+- 세 경로 모두 **쿠폰 발급 API를 호출하지 않는다.** 노출은 문구 표시에 한정된다. 발급 허용 목록과 무관하다.
+- 확인된 결함(코드)과 노출 가능성(데이터 의존)을 구분한다. 미확정 업체가 `is_active` 혜택을 가지는지는 **운영 DB에서 확인하지 않았다.** 확인 전까지는 "코드상 노출 가능"으로 본다.
+
+### 2. 일반 업체 소개와 제휴 혜택의 구분
+- `_getCafePartners()` (`travelGuideService.js:1062`): 카페 업체 목록(`name`, `phone`, `address`)을 `cafes`로 응답하고 TravelGuidePage 카페 목록에 표시한다. 조건은 `is_active`뿐이며 `info_status`도 보지 않는다. → **일반 업체 소개** 영역으로 분류한다. 정책(소원패스 제휴처만 확정 표시)과 별개의 결정이 필요하다 (§5 질문 1).
+- A·B·C는 **제휴 혜택 문구**다. 확정 제휴 조건을 적용하는 대상이다.
+
+### 3. `affiliation_status='confirmed'` 적용 시 영향
+- **A**: 미확정 업체의 카페 블록 부제는 "약 N분"으로 돌아간다. 블록 구조와 응답 형태는 그대로다. (CourseDisplay는 `firstCafe.benefit?.display_copy`로 옵셔널 체이닝하므로 안전.)
+- **B**: 확정 혜택이 없으면 `benefits`가 `undefined`로 빠진다 (기존 `benefits.length > 0 ? … : undefined` 로직). TravelGuidePage는 `recommendations.benefits &&`로 가드되어 있어 섹션만 숨는다. Moipin 규칙은 중복이 되지만 **제거하지 않는다** (회귀 방지).
+- **C**: `JourneyRecommendPage`는 `benefits.length > 0 &&`로 가드되어 "선물" 섹션만 숨는다. 상품 자체와 `benefit_types`는 바뀌지 않는다.
+- **관리자 영향 (C의 핵심 제약)**: `AdminBenefitPage.jsx:476-477`은 `/api/dt/products/:id`의 `benefits`로 혜택 연결을 찾는다. `/:id`에 제휴 조건을 공통으로 넣으면 **미확정 혜택의 관리자 연결 확인이 깨진다.** 따라서 `/:id`를 그대로 필터링하면 관리자 화면 영향이 생긴다.
+
+### 4. 최소 수정 위치 (제안, 미구현)
+1. `services/travelGuideService.js` `_getBenefitsForCafes()`: SQL `JOIN dt_partners p` 조건에 `AND p.affiliation_status = 'confirmed'` 추가 (1줄). 응답 형태 불변.
+2. `services/travelGuideService.js` `_getBenefits()`: 같은 조건 추가 (1줄), Moipin 규칙 유지. 필요 시 응답 직전 JS 가드 추가 (공개 API와 같은 방식).
+3. `routes/dtProductRoutes.js`
+   - `/route/:route`: 프런트 호출처가 없으므로 조건 추가의 고객 영향은 없다. 공개 API이므로 동일 조건 적용을 권장한다 (1줄).
+   - `/:id`: **결정 필요.** (a) 관리자 혜택 연결 확인을 인증된 관리자 경로(`/api/admin/dt/...`)로 옮기고 `/:id`에 고객 조건을 적용 — 프런트·라우트 변경이 필요해 범위가 커진다. (b) 관리자 화면 영향을 수용하고 `/:id`에 조건 적용 — 관리자 연결 확인이 미확정 업체에 대해 "없음"으로 보인다. 응답에 문구를 남기면서 프런트에서만 숨기는 방식은 정책 위반이므로 쓰지 않는다.
+- 쿠폰 API, PIN, 허용 목록, DB 스키마, 응답 필드명: 모두 변경 없음.
+
+### 5. 출시 차단 위험
+- **확인된 코드 결함 (데이터 의존)**: A·B·C 세 경로가 제휴 미확정 업체의 혜택 문구를 고객 응답에 실을 수 있다. 공개 API 수정만으로는 해결되지 않는다.
+- **Open question 1**: 일반 업체 소개(`cafes`, 카페 이름·전화)에 `info_status=verified` 또는 제휴 조건을 요구할지.
+- **Open question 2**: `/:id` 관리자 연결 확인의 처리 방식 (§4-3 a/b).
+- **Open question 3**: 운영 DB에 미확정 업체의 활성 혜택이 실제로 있는지 (운영 DB 조회 금지로 미확인).
+- **별도 관찰 (범위 밖)**: `routes/dtAdminBenefitRoutes.js:30`은 관리자 키를 `req.query.admin_key`로도 받는다. 쿼리스트링 키는 로그와 브라우저 기록에 남을 수 있다. 출시 전 점검 대상으로만 기록한다. 이번 작업은 수정하지 않았다.
+
+### 6. Project State 구분
+- **Confirmed (이번 점검으로 코드에서 확인)**
+  - A·B·C 경로는 제휴 상태 조건 없이 혜택 문구를 응답·렌더링한다.
+  - A·B·C 경로는 쿠폰 발급 API를 호출하지 않는다.
+  - C의 `/:id`는 관리자 화면(AdminBenefitPage)이 사용한다.
+  - 빈 결과 시 세 프런트 화면 모두 가드되어 있다.
+- **Open (확인 안 됨)**
+  - 운영 DB의 미확정 활성 혜택 행 존재 여부.
+  - 일반 업체 소개(`cafes`) 기준.
+  - `/:id` 관리자 연결의 처리 방식.
+  - 쿼리스트링 관리자 키의 운영 설정 여부.
+- 기존 결정(공개 API 확정 필터, 패널 정책, 빈 상태 문구)은 재조사하지 않았다.
+- 로컬 커밋 (본 커밋) (이번 단계는 Evidence만 추가). 전역 `memory/MEMORY.md` 미변경.
+
+### Current Next Action (하나)
+Founder가 `dtProductRoutes /:id`의 관리자 연결 처리 방식(§4-3 a/b)과 일반 업체 소개(`cafes`) 기준(§5 질문 1)을 결정하면, 세 경로의 최소 수정을 승인 범위로 제시한다.
+
+## 구현 범위 확정 · 관리자 경로 호환성 점검 (2026-12-05, 읽기 전용, 코드 수정 없음, 로컬 커밋 (본 커밋))
+
+### 결정 (Founder)
+1. 상품 상세: 고객 응답에는 확정 혜택만. 관리자 조회는 인증된 관리자 경로로 분리 (A안). 쿼리스트링 키·프런트 노출 금지.
+2. 일반 업체 소개: 활성 + 검증된 기본 정보 기준. 소원패스 제휴 혜택은 `affiliation_status=confirmed`일 때만. 발급은 별도 허용 조건.
+
+### 1. 일반 업체 목록을 보존하면서 혜택만 필터링하는 방법
+- `_getCafePartners()`(일반 업체 목록)와 `_getBenefitsForCafes()`(혜택)는 분리되어 있다. **혜택 쿼리에만** `AND p.affiliation_status='confirmed'`를 추가하면 목록은 그대로 남는다. 미확정 카페는 목록에 남고 혜택 부제만 사라진다.
+- `_getBenefits()`도 같은 방식이다. 혜택 쿼리에만 조건을 추가하고 Moipin 규칙은 유지한다.
+- **목록 기준(`info_status='verified'`)은 아직 적용하지 않는다.** 근거: migration 216은 `info_status DEFAULT 'unverified'`만 두고 기존 행을 백필하지 않았다(`database/migrations/216_dt_partners_sowonpass_fields.sql`, 백필 구문 없음). 검증 기준을 바로 요구하면 기존 카페가 전부 사라질 수 있다. 현재 코드(`_getCafePartners`)는 `is_active`만 확인하므로 **미검증 업체도 목록에 나온다**(기존 "완전 비공개" 정책과 불일치, 코드 확인). 이 불일치를 해소하려면 운영 DB의 `info_status` 분포(건수만)를 읽기 전용으로 확인하는 승인이 먼저 필요하다.
+
+### 2. 기존 관리자 API 재사용 가능 여부
+- **인증 재사용 가능**: `routes/dtAdminBenefitRoutes.js`의 `adminAuth`(헤더 `X-Admin-Key`, `ADMIN_API_KEY` 미설정 시 503)가 `router.use`로 전체에 걸려 있다. AdminBenefitPage는 이미 `X-Admin-Key` 헤더와 localStorage 키를 쓰고 있다. 마운트: `server.js:2436` `/api/admin/dt`.
+- **기존 엔드포인트만으로는 부족**:
+  - `GET /api/admin/dt/products`: 상품 목록과 `linked_benefits` **개수**만 반환한다. 혜택 ID가 없다.
+  - `GET /api/admin/dt/benefits?partner_id=`: 혜택 목록만 반환한다. 상품 연결 정보가 없다.
+  - ProductLinkPanel은 "이 혜택이 이 상품에 연결되어 있는가"를 혜택 ID로 확인해야 하므로 기존 관리자 API로는 대체할 수 없다.
+- **새 관리자 GET 1개 필요**: `GET /api/admin/dt/products/:id/benefits` (같은 파일, `adminAuth` 상속). 현재 `/:id`의 혜택 SQL을 복사하되 **제휴 조건을 넣지 않는다**. 서버 마운트 변경은 없다.
+- **프런트 변경 1곳**: `AdminBenefitPage.jsx` ProductLinkPanel `load` (약 476행)의 `fetch(`${PAPI}/${p.product_code}`)`를 `fetch(`/api/admin/dt/products/${p.id}/benefits`, {headers:{'X-Admin-Key': adminKey}})`로 바꾼다. `adminKey`를 의존성에 추가한다. `products`는 기존 PAPI 목록에서 오며 `id`를 이미 가지므로 목록 쪽은 바꿀 필요가 없다.
+- 중복 연결은 `ON CONFLICT (product_id, benefit_id) DO UPDATE`이므로 잘못된 "미연결" 표시가 나와도 재연결은 display_order만 바꾼다(데이터 중복 없음). 다만 오표시는 피해야 한다.
+- 기존 한계(범위 밖, 변경 안 함): "연결 해제"는 `alert('구현 예정')`로 미구현 상태다.
+
+### 3. 상품 상세 고객 응답과 관리자 응답 분리 — 최소 변경 파일
+| 파일 | 변경 | 순서 |
+|---|---|---|
+| `routes/dtAdminBenefitRoutes.js` | `GET /products/:id/benefits` 추가 (제휴 조건 없음, 기존 `adminAuth`) | 1 (먼저) |
+| `dreamtown-frontend/src/pages/AdminBenefitPage.jsx` | ProductLinkPanel 조회 경로를 관리자 경로 + 헤더로 전환 | 2 |
+| `routes/dtProductRoutes.js` | `/:id`와 `/route/:route` 혜택 조인에 `AND pt.affiliation_status='confirmed'` + JS 가드 | 3 (관리자 경로 검증 후) |
+| `services/travelGuideService.js` | `_getBenefitsForCafes()`, `_getBenefits()` SQL 조건 각 1줄 | 독립 (인증 무관) |
+| 테스트 (신규) | 관리자 401/200·미확정 포함, 고객 `/:id` 확정만, 여행안내 혜택만 필터, 목록 유지 | 각 단계 |
+- 쿠폰 발급·사용·검증 API, PIN, `COUPON_VENUE_ALLOWLIST`, DB 스키마, `server.js` 마운트: 변경 없음.
+- `routes/dtProductRoutes.js`의 `/`(목록)은 혜택을 포함하지 않으므로 변경 없음.
+
+### 4. 인증·상품 상세 회귀 위험
+- **순서 위험 (핵심)**: 3번(고객 `/:id` 필터)을 2번(관리자 전환) 전에 배포하면 ProductLinkPanel이 미확정 혜택을 "미연결"로 보여준다. 반드시 1→2 후 3 순서로 배포한다. 같은 릴리스에 묶는 것을 권장한다.
+- **관리자 인증**: 새 경로는 기존 `adminAuth`를 그대로 쓴다. 쿼리스트링 `admin_key`는 기존 fallback이 살아 있다(`dtAdminBenefitRoutes.js:30`). 새 경로에서는 쓰지 않는다. fallback 제거는 별도 변경 후보로 기록한다.
+- **관리자 키 위치**: 키는 브라우저 localStorage에 저장된다(기존 설계). 이번 변경은 새로운 노출을 추가하지 않는다.
+- **고객 상품 상세 회귀**: `JourneyRecommendPage`는 `benefits.length > 0 &&`로 가드되어 "선물" 섹션만 숨는다. 상품명·가격·`benefit_types`는 그대로다. `/:id`의 UUID/product_code 조회 분기는 변경하지 않는다.
+- **여행안내 회귀**: 혜택이 없으면 `benefits`가 `undefined`로 빠진다(TravelGuidePage `&&` 가드). 카페 블록 부제는 "약 N분"으로 돌아간다. 카페 목록은 그대로다.
+- **운영 데이터 의존**: 확정 업체 수와 미확정 활성 혜택 행 수는 운영 DB를 읽어야 알 수 있다. 조회는 승인 전까지 하지 않았다.
+
+### 5. Confirmed / Open
+- **Confirmed (코드 확인)**: 관리자 기존 엔드포인트에 혜택 ID 기반 연결 정보가 없다. 관리자 연결 패널은 공개 `/:id`에 의존한다. 혜택 쿼리는 제휴 조건이 없다. migration 216은 백필이 없다. 중복 연결은 upsert다.
+- **Open**: 운영 DB의 `info_status`·`affiliation_status` 분포(건수), 미확정 활성 혜택 행 존재 여부, 기존 카페의 검증 상태.
+
+### 6. Project State
+- 로컬 커밋 (본 커밋) (이번 단계는 Evidence 추가만). 전역 `memory/MEMORY.md` 미변경. 추가 코드 수정·커밋·Push·PR·병합·배포 없음.
+
+### Current Next Action (하나)
+Founder가 (1) 관리자 신규 GET 경로와 ProductLinkPanel 전환을 로컬 구현 범위로 승인하고, (2) 운영 DB의 `info_status`·`affiliation_status` 건수 조회(읽기 전용, 값 미출력)를 별도 승인하면, 1→2→3 순서로 최소 수정을 진행한다.
+
+## 관리자·고객 상품 혜택 조회 분리 구현 (2026-12-05, 로컬 커밋 (본 커밋))
+
+승인: A안 (관리자 경로 분리 → 고객 조회 제휴 확정 필터), 로컬 구현·테스트까지. 커밋·Push·PR·병합·배포 없음. 운영 DB 접속 없음. DB·스키마 변경 없음.
+
+### 변경 (5개 파일 + 신규 테스트 1개, 미커밋)
+1. `routes/dtAdminBenefitRoutes.js` — `GET /products/:id/benefits` 추가. 기존 `router.use(adminAuth)` 상속. UUID 검사(아니면 400). 응답 `{ok, benefits}`, `benefits[].id`는 혜택 ID (기존 패널 형태와 동일). 제휴 조건 없음, 활성·유효기간 조건은 기존 고객 조회와 같음.
+2. `dreamtown-frontend/src/pages/AdminBenefitPage.jsx` — ProductLinkPanel 연결 확인을 `${API}/products/${p.id}/benefits` + `X-Admin-Key` 헤더로 전환. 의존성에 `adminKey` 추가. 쿼리스트링 키 미사용.
+3. `routes/dtProductRoutes.js` — `/route/:route`와 `/:id`의 혜택 조인에 `AND pt.affiliation_status = 'confirmed'` (2곳). 상품 필드·응답 형태 무변경.
+4. `services/travelGuideService.js` — `_getBenefitsForCafes()`, `_getBenefits()`에 `AND p.affiliation_status = 'confirmed'` (2곳). 모이핀 규칙 유지. `_getCafePartners()` 무변경.
+5. `tests/unit/productBenefitSplit.test.js` (신규, 18건).
+
+### 테스트 결과
+- 신규 18/18 통과.
+- 원본(HEAD) 고객 라우트·여행안내 서비스로 되돌리면 신규 테스트 **7건 실패** (필터가 실제로 작동함을 확인). 수정본 복원 후 재통과.
+- 전체 관련 파일 3개(`productBenefitSplit`, `dtBenefitPublicConfirmedOnly`, `sowonPassIndependentPage`) **43/43 통과**.
+- 프런트엔드 `vite build` 성공 (AdminBenefitPage 변경 포함).
+
+### 검증 항목 대응
+- 관리자 인증 없이 새 GET 접근 불가: 헤더 없음 401, 잘못된 키 401, DB 미호출 (테스트).
+- 관리자 화면에서 미확정 연결 확인 유지: 관리자 GET은 미확정 포함, 응답 형태(`benefits[].id`) 동일. 화면 로직 무변경 (테스트 + 빌드). 브라우저 로그인 흐름은 실행하지 않음.
+- 고객 상품 상세·여행안내에 미확정 혜택 미반환: 확정·혼합·미확정만 시나리오 (테스트).
+- 상품명·가격·일반 카페 목록 유지: 상품 필드 검사, `_getCafePartners()` 미확정 카페 포함 검사 (테스트).
+- 쿠폰·PIN·발급 허용 목록 무관: 해당 파일 diff 없음.
+
+### 인증·회귀 위험
+- 쿼리스트링 `admin_key` fallback은 `adminAuth` 공통 로직에 그대로 남아 있다 (별도 보안 항목). 새 호출은 사용하지 않는다.
+- ProductLinkPanel은 인증 실패(401) 응답을 "미연결"로 표시한다 (기존 `catch` 패턴). 키가 없거나 틀리면 연결 상태가 전부 "미연결"로 보일 수 있다. 재연결은 upsert라 데이터 손상은 없다. 개선 후보로 기록한다.
+- 고객 `/:id`의 `benefits`는 SQL이 선택한 필드만 반환한다. 관리자 필드(`info_status`, `affiliation_status`)는 고객 응답에 추가되지 않는다.
+- 배포 순서: 관리자 GET + 프런트 전환을 먼저, 고객 필터를 나중에 (같은 릴리스 권장). 순서가 뒤바뀌면 관리자 연결 패널이 미확정 혜택을 미연결로 표시한다.
+- DB 레벨 필터는 모의 실행(SQL 문자열 + 제휴 조건 적용 모의 DB)으로 확인했다. 실제 PostgreSQL 쿼리 실행은 하지 않았다.
+
+### 남은 출시 차단 위험
+1. 운영 DB의 미확정 활성 혜택 행 존재 여부 (미확인, 운영 DB 조회 금지).
+2. 일반 카페 목록(`_getCafePartners`)의 검증 기준 미정 — 현재 미검증 카페도 목록에 나온다 (정책 불일치, 별도 결정).
+3. `admin_key` 쿼리스트링 fallback 제거 (별도 보안 변경).
+4. 관리자 키 인증 실패 시 연결 패널의 오표시 (UX 위험, 데이터 위험 없음).
+5. 실제 DB 쿼리 실행 검증 및 실서버 응답 실측 미실시.
+
+### Project State 구분
+- **Confirmed (검증됨)**: 관리자 신규 경로 인증·응답, 고객 상품·여행안내 확정 필터, 상품 정보 유지, 일반 카페 목록 무변경, 관리자 화면 호출 전환, 테스트 43/43, 프런트 빌드.
+- **Open**: 운영 DB 상태, 일반 카페 목록 검증 기준, admin_key fallback, 인증 실패 시 UI 표시, 실 DB 쿼리 검증.
+- 전역 `memory/MEMORY.md` 미변경.
+
+### Current Next Action (하나)
+Founder가 이 로컬 변경(미커밋)을 검토해 커밋 승인 여부를 정하고, 운영 DB의 `info_status`·`affiliation_status`별 건수(값 미출력, 읽기 전용) 조회를 별도 승인한다.

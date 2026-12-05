@@ -243,6 +243,36 @@ router.get('/products', async (req, res) => {
   res.json({ ok: true, products: rows });
 });
 
+// GET /products/:id/benefits — 관리자 전용: 상품에 연결된 혜택 (미확정 포함, 제휴 상태 표시)
+// 고객용 공개 조회(/api/dt/products)와 달리 제휴 조건을 적용하지 않는다. adminAuth 상속.
+// 응답 형태는 AdminBenefitPage ProductLinkPanel 이 쓰는 기존 형태(benefits[].id = 혜택 ID)와 같다.
+const ADMIN_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+router.get('/products/:id/benefits', async (req, res) => {
+  const { id } = req.params;
+  if (!ADMIN_UUID_RE.test(id)) return res.status(400).json({ error: 'product id(UUID) 필요' });
+  try {
+    const { rows } = await db.query(
+      `SELECT b.id, b.benefit_type, b.title, b.description, b.display_copy, b.location_hint,
+              b.valid_from, b.valid_to,
+              pt.id AS partner_id, pt.name AS partner_name, pt.category AS partner_category,
+              pt.info_status, pt.affiliation_status,
+              pb.id AS link_id, pb.display_order
+       FROM dt_product_benefits pb
+       JOIN dt_benefits b  ON pb.benefit_id = b.id
+       JOIN dt_partners pt ON b.partner_id  = pt.id
+       WHERE pb.product_id = $1
+         AND b.is_active = true AND pt.is_active = true
+         AND (b.valid_to IS NULL OR b.valid_to >= CURRENT_DATE)
+       ORDER BY pb.display_order`,
+      [id]
+    );
+    res.json({ ok: true, benefits: rows });
+  } catch (err) {
+    log.error('상품 연결 혜택 조회 실패', { err: err.message });
+    res.status(500).json({ error: '조회 실패' });
+  }
+});
+
 // POST /product-benefit — 상품에 혜택 연결
 router.post('/product-benefit', async (req, res) => {
   const { product_id, benefit_id, display_order = 0 } = req.body ?? {};

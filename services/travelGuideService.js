@@ -1091,6 +1091,7 @@ class TravelGuideService {
       JOIN dt_partners p ON b.partner_id = p.id
       WHERE LOWER(p.city_code) = LOWER($1)
       AND p.category IN ('cafe', 'beverage', 'coffee')
+      AND p.affiliation_status = 'confirmed'
       AND b.is_active = true
       ORDER BY p.name, b.created_at DESC
     `;
@@ -1115,6 +1116,7 @@ class TravelGuideService {
       FROM dt_benefits b
       JOIN dt_partners p ON b.partner_id = p.id
       WHERE LOWER(p.city_code) = LOWER($1) AND b.is_active = true
+        AND p.affiliation_status = 'confirmed'
       ORDER BY p.name, b.benefit_type
       LIMIT 5
     `;

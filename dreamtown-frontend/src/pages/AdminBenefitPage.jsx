@@ -473,13 +473,13 @@ function ProductLinkPanel({ benefitId, products }) {
     const results = {};
     await Promise.all(
       products.map(async p => {
-        const r = await fetch(`${PAPI}/${p.product_code}`).then(x => x.json()).catch(() => ({ benefits: [] }));
+        const r = await fetch(`${API}/products/${p.id}/benefits`, { headers: { 'X-Admin-Key': adminKey } }).then(x => x.json()).catch(() => ({ benefits: [] }));
         const match = r.benefits?.find(b => b.id === benefitId);
         results[p.id] = match ? match.id : null; // linkId는 없으므로 benefit.id 재사용
       })
     );
     setLinkMap(results);
-  }, [benefitId, products]);
+  }, [benefitId, products, adminKey]);
 
   useEffect(() => { load(); }, [load]);
 

@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-05T06:03:26.173Z",
+  "generated_at": "2026-12-05T06:22:37.048Z",
   "generator": "generate-manifest.js",
   "total_count": 565,
   "documents": [
@@ -4283,13 +4283,14 @@
       "topic": "knowledge",
       "tags": [
         "knowledge",
-        "소원"
+        "소원",
+        "가격"
       ],
       "owner": "code",
       "status": "동일 (457자)",
       "title": "PHX-SOWONPASS 독립 페이지 /sowon-pass — Evidence V1",
       "created_at": "2026-12-05",
-      "checksum": "46a5b5b3"
+      "checksum": "df2e61e0"
     },
     {
       "id": "DOC-PILOT-INTENT-001_Traveler_Inte",
