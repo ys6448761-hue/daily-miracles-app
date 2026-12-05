@@ -109,3 +109,113 @@ Implementation Status: READY (Founder 로컬 구현·테스트 승인 — 2026-1
 - 운영 HTTP 응답 (서버 기동 금지).
 - `/kenny` 패널의 런타임 혜택 표시 (패널 클릭 필요, 소스 동등성만 확인). 케니는 미확정 혜택을 기존대로 노출한다 (정책 결정 대기).
 - 375px 실기기 레이아웃.
+
+## 검수 2차 (2026-12-05): 모바일 375px · 케니호텔 회귀
+
+검수 방법: 운영 구조 재현 서버(기본 base, `/dreamtown` 마운트, SPA catch-all) + 모의 혜택 데이터(로컬 가짜 응답, DB 아님). 비교 대상은 **추출 전 `origin/main` 74f7181 빌드**와 **현재 HEAD** 빌드. 측정 페이지는 임시 dist 복사본에만 두었고 저장소에는 넣지 않았다. 백엔드·운영 DB 접속 없음, 환경변수 값 출력 없음.
+
+### A. 모바일 375px (현재 HEAD `/sowon-pass`)
+- iframe 뷰포트 375 CSS px 기준 측정 (실제 렌더 너비 측정, 창 크기 무관):
+  - `documentClientWidth` 375 / `documentScrollWidth` 375 / `bodyScrollWidth` 375
+  - 수평 스크롤: **없음** (`horizontalOverflow: false`)
+  - 뷰포트 우측을 넘는 요소: **0개**
+  - 브랜드 헤더·패널 렌더: 예 / 예
+- 결론: 앞서 보였던 오른쪽 잘림은 헤드리스 창 최소 폭에 따른 캡처 착시였다. 레이아웃 오류가 확인되지 않아 **코드 수정하지 않음**.
+- 캡처: `sowonpass-375-clean.png` (임시 경로, 375px iframe, 헤더·패널 전체 표시).
+- 참고(기준선 비교): 추출 전 빌드는 `/sowon-pass` 경로가 없으므로 헤더가 없다. 측정값 자체는 동일한 375 폭 무overflow.
+
+### B. 데스크톱 1280px (현재 HEAD `/sowon-pass`)
+- 본문이 약 448px 폭으로 가운데 정렬된다. 이는 기존 앱 셸(`max-w-md mx-auto`)과 같은 구조로, 이번 변경에서 바뀐 것이 아니다. 데스크톱 전용 폭이 필요한지는 **디자인 결정 사항**으로 남긴다.
+- 캡처: `sowonpass-1280-clean.png` (임시 경로).
+
+### C. `/kenny` 회귀 (추출 전 74f7181 vs 현재 HEAD)
+- 측정 방법: `/kenny?lang=ko`에서 메뉴 카드를 클릭해 각 단계의 `body.innerText`를 저장하고 두 빌드를 글자 단위로 비교.
+- 단계별 결과 (전부 **문구 동일**):
+
+| 단계 | 결과 |
+|---|---|
+| 초기 상태 | 동일 (457자) |
+| 별빛항로 1박 2일 코스 펼침 | 동일 (714자). "QR 가이드" 문구 표시 |
+| 별빛항로 접기 | 동일. QR 문구 사라짐 |
+| 여수 여행 가이드 펼침·접기 | 동일 |
+| 소원패스 펼침 | 동일 (579자). 확정 카페 + 미확정 식당 카드 |
+| 소원패스 접기 | 동일 (457자) |
+| 호텔 주변 맛집·쿠폰 펼침·접기 | 동일 (501자). 쿠폰 메뉴 DemoCard 동일 |
+
+- 펼친 소원패스 화면 스크린샷(1280×900): 두 빌드의 **SHA-256 동일**
+  `65f0291af78a73c76044b6ee2f7a10e1e4b7c416e12bfc778a8d5c73c6b0a5f3` → 배치·스타일 동일.
+- 접기·펼치기 동작: 두 빌드 모두 클릭마다 패널이 열리고 닫힘. 동일.
+- QR 안내: 별빛항로 메뉴 안의 QR 가이드 문구가 두 빌드에서 동일하게 표시·숨김.
+- 쿠폰 기능: 케니 쿠폰 메뉴는 기존대로 DemoCard만 표시(발급 기능 없음, 변경 없음). 쿠폰 API·PIN·관리자 호출 0건.
+- 요청 로그: 케니 검수 세션 전체에서 `GET /api/dt/benefits/starlight?city_code=yeosu` 외 `api`·`admin`·`coupon`·`issue`·`redeem` 요청 **0건**.
+
+### D. 케니 패널의 미확정 혜택 노출 (기존 동작, 변경 없음)
+- `/kenny`의 소원패스 패널은 추출 전과 동일하게 **미확정 업체의 혜택 문구(`UNCONFIRMED-COPY-XYZ`)를 그대로 표시**한다 (모의 데이터 기준).
+- 독립 페이지 `/sowon-pass`에서는 같은 업체가 "제휴 혜택은 준비 중이에요."로 표시된다 (`hideUnconfirmedBenefits`).
+- 두 화면의 규칙이 다르다. 정책 문서(확정 업체만 표시)와 케니 현재 동작은 불일치 상태다. **Founder 결정 필요**: 케니도 숨길지, 현행 유지할지.
+
+### E. 테스트
+- `npx jest tests/unit/sowonPassIndependentPage.test.js` → **15/15 통과** (재확인).
+- 빌드: 현재 HEAD `vite build` 성공 (이전 확인), 기준선 74f7181 빌드 성공.
+
+### F. 변경 파일 (이번 검수 2차에서 코드 변경 없음)
+- 누적 브랜치 `feat/phx-sowon-pass-independent` 변경 (origin/main 기준):
+  - `dreamtown-frontend/src/App.jsx` — `/sowon-pass` 라우트 1줄
+  - `dreamtown-frontend/src/pages/SowonPassPage.jsx` (신규)
+  - `dreamtown-frontend/src/components/SowonPassPanel.jsx` (신규, 패널 추출 + `hideUnconfirmedBenefits`)
+  - `dreamtown-frontend/src/pages/KennyHotelPage.jsx` — 패널 본문 제거, 문구 spread
+  - `dreamtown-frontend/src/components/JourneySceneEngine.jsx` — 제외 목록에 `/sowon-pass` 1곳
+  - `tests/unit/sowonPassIndependentPage.test.js` (신규)
+  - `docs/knowledge/PHX-SOWONPASS-INDEPENDENT_PAGE_EVIDENCE_V1.md`
+- 커밋: `945f15b`, `446ccc1` (+ 이 문서 커밋). 쿠폰 API·DB·PIN·관리자 인증·발급 허용 목록·서버 파일: 변경 없음.
+
+### G. 미해결·미확인
+- 실기기 375px (iOS·Android 실제 브라우저) 확인 — 미확인. 측정은 Chromium 기반 헤드리스.
+- 운영 HTTP 응답 실측 — 미확인 (서버 기동 금지).
+- 운영 DB의 확정·미확정 업체 행 — 미확인 (운영 DB 접속 금지).
+- 케니 패널 실제 백엔드 데이터 — 미확인 (모의 데이터만 사용).
+- 데스크톱 폭(448px 셸) 디자인 적정성 — 결정 필요.
+- 케니 미확정 혜택 노출 정책 — 결정 필요 (D 참조).
+
+## 정책 정리 (2026-12-05): 미확정 혜택 표시 · 케니 변경 영향 보고 (미구현)
+
+### 1. 정책 방향
+- 제휴가 확정되지 않은 혜택은 독립 `/sowon-pass`와 `/kenny` 모두에서 고객에게 구체적인 제공 약속으로 표시하지 않는다. 표시는 "제휴 혜택은 준비 중이에요."로 한다.
+- 확정 제휴처(`affiliation_status=confirmed`)의 기존 쿠폰 이용 흐름은 그대로 유지한다.
+- 공개 GET API가 미확정 문구를 반환하는 문제는 **화면 표시 문제와 분리해 별도 위험**으로 기록한다 (§4).
+
+### 2. 케니 표시 변경 — 영향 파일과 최소 수정안 (보고만, 미구현)
+- 현재: `dreamtown-frontend/src/pages/KennyHotelPage.jsx:593` `{id === 'benefit' && <SowonPassPanel t={t} lang={lang} />}` — 미확정 옵션 미사용 (기존 동작).
+- 최소 수정: 같은 줄에 `hideUnconfirmedBenefits` 한 속성만 추가 → `<SowonPassPanel t={t} lang={lang} hideUnconfirmedBenefits />`.
+- 영향 범위:
+  - 변경 파일 1개 (`KennyHotelPage.jsx`, 1줄). 패널 컴포넌트·API·쿠폰 파일은 변경 없음.
+  - 테스트 1곳: `tests/unit/sowonPassIndependentPage.test.js`의 "케니 기본 호출은 미확정 숨김을 켜지 않는다" 검사를 "케니는 미확정 숨김을 켠다"로 반전.
+  - 확정 업체 혜택 표시, 쿠폰 메뉴, QR 안내, 접기·펼치기: 영향 없음 (숨김 조건은 `has_coupon=false`일 때만 작동).
+- 검증 계획 (구현 승인 후): 모의 데이터로 `/kenny` 소원패스 펼침 시 `UNCONFIRMED-COPY-XYZ` 0건, "제휴 혜택은 준비 중이에요." 표시, `CONFIRMED-COPY-OK` 유지. 나머지 단계(별빛항로·가이드·쿠폰 메뉴)는 기준선(74f7181)과 문구 동일 확인.
+- 커밋 필요: 구현 승인 후 기능 커밋 1개 (로컬). 이번에는 실행하지 않는다.
+
+### 3. 확인 필요 질문 (구현 전 결정)
+- 미확정 업체의 **소개 카드**(업체명, "소개" 배지)는 유지할지. 현재 정책 문구는 혜택 문구만 숨긴다. 업체 소개 자체는 `info_status=verified` 기준으로 허용되어 있다. 이 소개 노출도 막을지 결정 필요.
+
+### 4. 별도 위험 (화면 표시와 분리)
+- 공개 GET `/api/dt/benefits/starlight`는 `info_status=verified` 업체의 활성 혜택 문구를 `affiliation_status`와 무관하게 반환한다 (`routes/dtBenefitPublicRoutes.js`). 정책 문서(`KENNY-003-EVIDENCE` §미확정 업체 보호)와 불일치.
+- 화면에서 숨겨도 응답 본문에는 미확정 문구가 남는다. 누구나 API를 직접 호출하면 볼 수 있다.
+- 근본 수정은 서버 쿼리 변경(미확정 업체 혜택 제외)이다. **서버 변경이므로 별도 승인 필요**. 이번 검수 범위 밖.
+- 운영 DB에 미확정 활성 혜택 행이 실제로 있는지는 미확인 (운영 DB 접속 금지).
+
+### 5. Project State 기록 (로컬 Evidence 기준, 전역 MEMORY.md 미변경)
+- **검수 통과 (검증됨)**
+  - 독립 페이지 `/sowon-pass` 라우트 및 직접 접속·새로고침 경로 호환 (코드 근거 + 운영 구조 재현 서버)
+  - 375px 가로 잘림 없음, 수평 스크롤 없음 (실제 렌더 측정)
+  - `/kenny` 추출 전후 문구·접기·펼치기·QR·쿠폰 메뉴 동일 (단계별 비교, 펼친 화면 SHA-256 동일)
+  - 페이지 진입 시 발급·사용·관리자 호출 0건 (공개 GET 1건)
+  - 미확정 혜택 "준비 중" 표시 (모의 데이터, 독립 페이지)
+  - 테스트 15/15 통과
+  - `JourneySceneEngine` 제외 목록에 `/sowon-pass` 추가 (오버레이 미노출 확인)
+- **미해결 정책 위험**
+  - `/kenny`는 여전히 미확정 혜택 문구를 표시 (정책 변경 승인 대기)
+  - 공개 API가 미확정 혜택 문구를 반환 (서버 변경 승인 대기)
+  - 미확정 업체 소개 카드 노출 여부 (결정 대기)
+- **미확인 (환경 제약)**
+  - 실기기 375px, 운영 HTTP 응답, 운영 DB 행 상태, 케니 실제 백엔드 데이터, 데스크톱 448px 셸 디자인 적정성
+- **Current Next Action (하나)**: Founder가 §3 질문(케니 소원패스 패널의 미확정 혜택 숨김 적용 여부, 미확정 업체 소개 카드 노출 여부)에 답하면 최소 수정안을 구현하고 로컬 검증 후 PR 여부를 판단한다.
