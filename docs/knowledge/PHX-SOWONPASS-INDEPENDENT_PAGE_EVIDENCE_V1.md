@@ -483,3 +483,145 @@ Founder가 (1) 관리자 신규 GET 경로와 ProductLinkPanel 전환을 로컬 
 
 ### Current Next Action (하나)
 Founder가 이 로컬 변경(미커밋)을 검토해 커밋 승인 여부를 정하고, 운영 DB의 `info_status`·`affiliation_status`별 건수(값 미출력, 읽기 전용) 조회를 별도 승인한다.
+
+## 운영 DB 상태별 건수 점검 — 중단 (2026-12-05)
+
+결과: **미실행 (승인된 읽기 전용 접근 경로 없음)**. 운영 DB에 접속하지 않았다. SELECT도 실행하지 않았다.
+
+### 확인한 사실 (값은 출력하지 않음)
+- 세션 환경변수: `DATABASE_URL`, `DB_HOST`, `DB_NAME` 모두 미설정. `NODE_ENV` 미설정.
+- `database/db.js`는 `DATABASE_URL` 또는 `DB_HOST`/`DB_NAME`/`DB_USER`로 연결한다. 세션에 이 값이 없어 연결 대상을 특정할 수 없다.
+- 메인 체크아웃(`C:\DEV\daily-miracles-mvp`)에는 `.env` 파일이 있으나, 이 세션에서 읽거나 로드하지 않았다. 해당 파일은 승인된 접근 경로로 확인되지 않았고, 대상 DB가 운영인지도 확인할 수 없다.
+
+### 중단 사유
+- 안전 조건(승인된 읽기 전용 경로, read-only 트랜잭션, 짧은 timeout)을 충족할 경로가 세션에 없다.
+- 따라서 상태별 건수, 미확정 활성 혜택 건수, 카페 검증 건수는 **모두 미확인**이다.
+
+### 다음 단계 제안 (Founder 실행 또는 명시 승인 필요)
+Founder가 운영 DB 콘솔(또는 승인된 읽기 전용 세션)에서 아래 집계만 실행하고, 숫자만 공유한다.
+
+```sql
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '5s';
+SELECT info_status, affiliation_status, count(*) AS partners
+FROM dt_partners WHERE is_active = true
+GROUP BY 1, 2 ORDER BY 1, 2;
+SELECT count(*) AS unconfirmed_active_benefits
+FROM dt_benefits b JOIN dt_partners p ON b.partner_id = p.id
+WHERE b.is_active = true AND p.affiliation_status IS DISTINCT FROM 'confirmed';
+SELECT count(*) AS cafe_partners_unverified
+FROM dt_partners
+WHERE is_active = true AND category IN ('cafe','beverage','coffee') AND info_status IS DISTINCT FROM 'verified';
+COMMIT;
+```
+
+### 판정에 필요한 질문
+- `info_status = 'verified'`인 활성 카페가 0곳이면, 일반 카페 목록에 검증 기준을 적용하는 순간 목록이 전부 사라진다. 이 경우 기준 적용은 보류한다.
+- 미확정 활성 혜택이 0건이면 코드상 노출 경로는 있으나 현재 데이터에서는 노출되지 않는다. 0건이 아니면 공개 API의 노출 위험이 실제이다.
+
+### Project State 구분
+- **Confirmed**: 세션에 운영 DB 접근 경로 없음. 점검 미실행.
+- **Open**: 상태별 건수, 미확정 활성 혜택 여부, 카페 검증 건수 (모두 미확인).
+- 운영 DB 변경 없음. 코드 변경 없음. 커밋 없음.
+
+### Current Next Action (하나)
+Founder가 위 집계 SQL을 운영 DB에서 읽기 전용으로 실행해 건수만 공유하거나, 승인된 읽기 전용 접근 경로를 이 세션에 명시해 주세요.
+
+## 관리자 인증 실패 시 '미연결' 오인 — 읽기 전용 영향 점검 · 최소 수정안 (2026-12-05, 코드 수정 없음)
+
+### 운영 DB 집계 상태
+- **BLOCKED / UNKNOWN**: 승인된 운영 DB 접근 경로가 세션에 없어 집계를 실행하지 않았다. 접속 문자열과 비밀번호를 요청하지 않았고, 메인 체크아웃 `.env`를 읽지 않았다.
+- 집계 SQL은 NULL 누락을 막기 위해 `IS DISTINCT FROM`을 사용한다 (`info_status`, `affiliation_status` 조건 모두 반영). 이전 SQL의 `<>` 비교는 NULL 행을 집계에서 빼므로 수정했다.
+
+### 현재 동작 (코드 확인)
+- `AdminBenefitPage.jsx` `ProductLinkPanel.load` (약 472행): `fetch(...).then(x => x.json()).catch(() => ({ benefits: [] }))`. HTTP 상태를 확인하지 않는다.
+  - 401 응답 본문 `{ok:false, error:'관리자 인증 필요'}` → `r.benefits` 없음 → `match` 없음 → **"미연결"로 표시**.
+  - 네트워크 실패도 같은 경로로 "미연결"이 된다.
+- `ProductLinkPanel.toggle` (약 490행): POST `/product-benefit`도 상태를 확인하지 않는다. 401이면 조용히 실패하고 `load()`가 다시 돌아 "미연결"이 유지된다. 사용자에게 인증 실패 안내가 없다.
+- 페이지 수준 인증은 시작 시 저장 키로 `/regions`를 한 번 검사한다(`AdminBenefitPage` 약 551행). 세션 중 키가 바뀌거나 서버 키가 회전되면 패널만 401이 된다. `useApi`의 `AUTH_FAIL`은 패널에서 쓰이지 않는다.
+- 헤더의 "로그아웃" 버튼(`logout`, 약 563행)이 저장 키를 지우고 인증 화면으로 돌아가는 기존 경로다.
+
+### 최소 수정안 (미구현)
+변경 파일은 **프런트 1개**다. 서버, 인증 방식, 쿠폰, DB는 건드리지 않는다.
+
+1. `ProductLinkPanel.load`
+   - `fetch` 결과의 `res.status`와 `res.ok`를 확인한다.
+   - 401 → `loadError = 'AUTH'`, 503 → `loadError = 'DISABLED'`, 그 밖의 실패·네트워크 오류 → `loadError = 'LOAD'`.
+   - 실패한 상품은 `linkMap`에 넣지 않는다(미연결 `null`과 구분). 정상 응답만 `null`/`match.id`로 기록한다.
+2. `ProductLinkPanel` 렌더
+   - `loadError === 'AUTH'`면 연결 목록 대신 "관리자 인증이 필요합니다. 상단에서 로그아웃한 뒤 관리자 키를 다시 입력해 주세요."를 표시한다.
+   - `'LOAD'`면 "연결 상태를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."를 표시하고 토글 버튼을 비활성화한다.
+3. `ProductLinkPanel.toggle`
+   - POST 응답의 `res.ok`를 확인한다. 401이면 같은 인증 안내 alert를 띄우고, 실패 시 `load()`로 실제 상태를 다시 읽는다.
+4. 기존 유지: 관리자 GET 경로, `X-Admin-Key` 헤더 방식, 상품 연결 정보 형태, 쿼리스트링 키 미사용, 로그아웃 흐름, 쿠폰 기능 전부.
+
+### 검증 계획 (구현 승인 후)
+- 소스 테스트: 상태 확인 분기 존재, 401에서 `'미연결'` 경로로 가지 않음, 쿼리스트링 키 미사용.
+- 로컬 모의 실행: 관리자 GET을 401/503/정상으로 바꿔 패널 문구 3종과 정상 연결 표시를 확인.
+- 빌드 성공 확인.
+
+### 회귀 위험
+- 낮음. 변경은 패널 내부 상태 분기 한 곳과 POST 응답 확인이다.
+- 주의: 실패 상품을 `linkMap`에서 빼면 기존에 빈 맵을 가정한 코드가 있는지 구현 시 확인해야 한다 (현재 패널 내부에서만 사용).
+- 인증 실패의 근본 원인(키 회전, 서버 키 미설정)은 이 수정으로 해결되지 않는다. 안내만 명확해진다.
+
+### 남은 출시 차단 위험 (Project State)
+1. 운영 DB 집계 미실행 (BLOCKED/UNKNOWN). 미확정 활성 혜택 존재 여부, 검증 카페 수 모두 미확인.
+2. 일반 카페 목록(`_getCafePartners`)의 검증 기준 불일치. 검증 건수 확인 전 기준 적용 보류.
+3. 기존 `admin_key` 쿼리스트링 인증 fallback (`dtAdminBenefitRoutes.js`의 `adminAuth`).
+4. 실제 PostgreSQL 쿼리 검증 미실시 (모의 실행으로만 확인).
+5. 관리자 인증 실패 시 연결 패널 오표시 (본 점검의 최소 수정안 대기).
+6. 실서버 HTTP 응답 실측 미실시.
+
+### Project State 기록
+- **운영 DB 집계: 접근 권한 부재로 중단 (BLOCKED).** 접속 시도, `.env` 읽기, 자격 증명 요청 없음.
+- 위 위험 목록은 검증되지 않은 상태로 유지한다.
+- 전역 `memory/MEMORY.md` 미변경. 커밋·Push·PR·배포 없음.
+
+### Current Next Action (하나)
+Founder가 관리자 인증 실패 안내 수정(프런트 1개 파일, 최소 범위)을 로컬 구현 범위로 승인할지 결정해 주세요.
+
+## 관리자 상품 연결 패널 — 인증·조회 실패 구분 구현 (2026-12-05, 로컬 커밋 (본 커밋))
+
+범위: `AdminBenefitPage.jsx` 한 파일 (ProductLinkPanel). 서버, DB, 인증 방식, 쿠폰 기능 변경 없음. 운영 DB 접속 없음. 커밋·Push·PR·병합·배포 없음.
+
+### 변경
+- 조회: 응답 상태를 확인한다. 401 → 인증 필요, 503 → 관리자 기능 사용 불가, 그 밖의 실패·네트워크 오류·형식 오류 → 조회 실패. 실패 시 연결 맵을 비우고 목록 대신 안내 문구만 표시한다 (빈 결과로 보이지 않음). 여러 상품 중 실패가 섞이면 AUTH > DISABLED > LOAD 순으로 표시한다.
+- 정상 상태: 연결됨/미연결 텍스트를 함께 표시한다. 정상 조회에서 연결이 없을 때만 "미연결"이다.
+- 변경(연결): 오류 또는 미로딩 상태에서는 요청하지 않는다. POST 응답을 확인하고, 실패하면 안내 alert만 띄우며 성공처럼 표시하지 않는다. 성공 시에만 다시 조회한다.
+- 연결 해제 분기: 기존 "구현 예정" 안내 유지. 이전에 있던 결과 없는 조회(`adminData`)는 제거했다 (사용되지 않던 호출).
+- 유지: X-Admin-Key 헤더, 쿼리스트링 키 미사용, 로그아웃 흐름, 키 저장 이름.
+
+### 브라우저 검증 (가짜 데이터 모의 서버, 운영 DB 아님, 현재 소스 빌드)
+| 시나리오 | 조회 결과 표시 | 변경 시도 결과 |
+|---|---|---|
+| 정상, 연결 없음 | 두 상품 모두 "미연결" | POST 성공 → 한 상품 "연결됨", 알림 없음 |
+| 정상, 연결 있음 | "연결됨 1 / 미연결 1" | 연결된 상품 클릭 → 기존 "구현 예정" 알림 (요청 없음) |
+| 401 (인증 실패) | "인증이 필요합니다…" 안내, 목록·체크박스 없음 | 변경 불가 (컨트롤 없음) |
+| 503 (관리자 기능 불가) | "관리자 기능을 사용할 수 없습니다…" | 변경 불가 |
+| 네트워크 실패 | "연결 정보를 불러오지 못했습니다…" | 변경 불가 |
+| 조회 정상 + POST 401 | 미연결 유지 (잘못된 연결 표시 없음) | 인증 안내 alert, 상태 불변 |
+
+- 401·503·네트워크 상태에서 "미연결"이 한 번도 표시되지 않았다.
+- 검증 중 모의 서버 실행 실수 두 건(모드 인자 오류, 저장 미구현)을 바로잡고 다시 실행했다. 결과 표는 바로잡은 실행의 것이다.
+
+### 테스트
+- 신규 `tests/unit/adminLinkPanelStates.test.js` (소스 구조 검사 17건 내외, 안내 문구·상태 확인·변경 가드·기존 인증 보존).
+- 관련 4개 파일 합계 **58/58 통과**: `adminLinkPanelStates`, `productBenefitSplit`, `dtBenefitPublicConfirmedOnly`, `sowonPassIndependentPage`.
+- 프런트 `vite build` 성공 (현재 소스).
+
+### 남은 위험
+- 인증 실패의 근본 원인(키 회전, 서버 키 미설정)은 해결되지 않는다. 안내만 명확해진다.
+- 연결 해제는 여전히 미구현이다 (기존 상태 유지).
+- 브라우저 검증은 Chromium 헤드리스 모의 서버 기준이다. 실서버 관리자 인증 흐름은 확인하지 않았다.
+- 기존 `admin_key` 쿼리스트링 인증 fallback은 그대로 있다 (별도 보안 항목).
+- 운영 DB 집계 미실행 (BLOCKED / UNKNOWN). 미확정 활성 혜택 여부, 검증 카페 수 모두 미확인.
+- 일반 카페 목록의 검증 기준 불일치는 집계 전까지 보류.
+
+### Project State 구분
+- **검증됨**: 패널의 6개 상태 표시와 변경 가드, 기존 연결 표시·변경 성공 경로, 테스트 58/58, 빌드.
+- **미검증 / 미해결**: 실서버 인증 흐름, 실 DB 쿼리, 운영 DB 상태 집계, 쿼리스트링 키 fallback, 일반 카페 검증 기준.
+- 전역 `memory/MEMORY.md` 미변경.
+
+### Current Next Action (하나)
+Founder가 이 로컬 변경(미커밋)을 검토해 커밋 승인 여부를 결정하고, 운영 DB 집계 접근 경로를 승인할지 함께 판단해 주세요.

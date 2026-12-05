@@ -464,44 +464,73 @@ function BenefitCard({ benefit: b, products, onToggle }) {
 }
 
 // ── 상품 연결 패널 ───────────────────────────────────────────────────
+// 조회 결과 구분: 정상 응답의 '미연결'과, 인증·서버 설정·네트워크 실패를 분리한다.
+// 실패 상태에서는 연결 목록을 만들지 않고(빈 결과로 보이지 않도록), 변경 요청도 보내지 않는다.
+const LINK_LOAD_MESSAGE = {
+  AUTH: '인증이 필요합니다. 상단에서 로그아웃한 뒤 관리자 키를 다시 입력해 주세요.',
+  DISABLED: '관리자 기능을 사용할 수 없습니다. (서버 관리자 키 설정 확인 필요)',
+  LOAD: '연결 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
+};
+const LOAD_ERROR_RANK = { AUTH: 3, DISABLED: 2, LOAD: 1 };
+function linkChangeMessage(status, serverError) {
+  if (status === 401) return LINK_LOAD_MESSAGE.AUTH;
+  if (status === 503) return LINK_LOAD_MESSAGE.DISABLED;
+  return serverError ? `연결 저장 실패: ${serverError}` : '연결을 저장하지 못했습니다. 다시 시도해 주세요.';
+}
+
 function ProductLinkPanel({ benefitId, products }) {
   const adminKey = localStorage.getItem(ADMIN_KEY_STORE);
-  const [linkMap, setLinkMap] = useState({});  // product_id → linkId | null
+  const [linkMap, setLinkMap] = useState({});  // product_id → benefit.id (정상 조회된 연결만, 없으면 null)
+  const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState(null); // null | 'AUTH' | 'DISABLED' | 'LOAD'
   const [loading, setLoading] = useState(false);
 
   const load = useCallback(async () => {
     const results = {};
+    let error = null;
+    const raise = (code) => { if (!error || LOAD_ERROR_RANK[code] > LOAD_ERROR_RANK[error]) error = code; };
     await Promise.all(
       products.map(async p => {
-        const r = await fetch(`${API}/products/${p.id}/benefits`, { headers: { 'X-Admin-Key': adminKey } }).then(x => x.json()).catch(() => ({ benefits: [] }));
-        const match = r.benefits?.find(b => b.id === benefitId);
-        results[p.id] = match ? match.id : null; // linkId는 없으므로 benefit.id 재사용
+        try {
+          const res = await fetch(`${API}/products/${p.id}/benefits`, { headers: { 'X-Admin-Key': adminKey } });
+          if (res.status === 401) return raise('AUTH');
+          if (res.status === 503) return raise('DISABLED');
+          if (!res.ok) return raise('LOAD');
+          const r = await res.json();
+          if (!Array.isArray(r.benefits)) return raise('LOAD');
+          const match = r.benefits.find(b => b.id === benefitId);
+          results[p.id] = match ? match.id : null; // 정상 조회에서 연결 없음 = 미연결
+        } catch {
+          raise('LOAD');
+        }
       })
     );
-    setLinkMap(results);
+    setLoadError(error);
+    setLinkMap(error ? {} : results);
+    setLoaded(true);
   }, [benefitId, products, adminKey]);
 
   useEffect(() => { load(); }, [load]);
 
   const toggle = async (product) => {
+    if (loadError || !loaded) return;
     setLoading(true);
     const isLinked = !!linkMap[product.id];
     try {
       if (isLinked) {
-        // 연결 해제: product-benefit link ID 조회
-        const adminData = await fetch(`${API}/products?city_code=${product.city_code}`, {
-          headers: { 'X-Admin-Key': adminKey }
-        }).then(r => r.json());
-        // link_id 직접 조회 (admin API에서 product_benefits JOIN 필요)
-        // 현재는 product benefit 재연결로 upsert 처리
-        // TODO: admin GET endpoint 추가 후 DELETE 지원
+        // 연결 해제: 관리자 API 미구현 (기존 동작 유지)
         alert('연결 해제는 관리자 API에서 link_id 조회 후 가능합니다. (구현 예정)');
       } else {
-        await fetch(`${API}/product-benefit`, {
+        const res = await fetch(`${API}/product-benefit`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
           body: JSON.stringify({ product_id: product.id, benefit_id: benefitId })
         });
+        if (!res.ok) {
+          const j = await res.json().catch(() => ({}));
+          throw new Error(linkChangeMessage(res.status, j.error));
+        }
+        // 성공 응답만 연결 완료로 반영한다. 실패는 아래 catch 에서 안내만 한다.
         load();
       }
     } catch(e) { alert(e.message); }
@@ -512,6 +541,13 @@ function ProductLinkPanel({ benefitId, products }) {
   for (const p of products) {
     if (!grouped[p.route_type]) grouped[p.route_type] = [];
     grouped[p.route_type].push(p);
+  }
+
+  if (!loaded) {
+    return <div style={{ color: '#556', fontSize: 12, padding: '6px 0' }}>연결 상태 확인 중…</div>;
+  }
+  if (loadError) {
+    return <div role='alert' style={{ color: '#df9f5f', fontSize: 13, padding: '6px 0', lineHeight: 1.5 }}>{LINK_LOAD_MESSAGE[loadError]}</div>;
   }
 
   return (
@@ -528,7 +564,7 @@ function ProductLinkPanel({ benefitId, products }) {
                   style={{ accentColor: '#4e9fff', width: 16, height: 16 }} />
                 <div style={{ flex: 1 }}>
                   <div style={{ color: '#ddd', fontSize: 13 }}>{p.title}</div>
-                  <div style={{ color: '#556', fontSize: 11 }}>₩{p.price?.toLocaleString()}</div>
+                  <div style={{ color: '#556', fontSize: 11 }}>₩{p.price?.toLocaleString()} · <span style={{ color: linked ? '#5fdf6a' : '#889' }}>{linked ? '연결됨' : '미연결'}</span></div>
                 </div>
                 {p.tag && <span style={{ fontSize: 11, background: '#2a1f3a', color: '#b080ff', padding: '2px 6px', borderRadius: 10 }}>{p.tag}</span>}
               </label>
