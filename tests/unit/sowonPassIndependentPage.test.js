@@ -42,14 +42,29 @@ describe('독립 페이지 — 승인 문구와 표시 규칙', () => {
     expect(PANEL).not.toContain('™');
   });
 
-  test('공통 패널을 미확정 혜택 숨김 옵션과 함께 쓴다', () => {
-    expect(PAGE).toContain('<SowonPassPanel t={t} lang="ko" hideUnconfirmedBenefits />');
+  test('페이지는 공통 패널을 옵션 없이 쓴다 (정책은 패널 한 곳에서 적용)', () => {
+    expect(PAGE).toContain('<SowonPassPanel t={t} lang="ko" />');
+    expect(PAGE).not.toMatch(/hideUnconfirmedBenefits/);
   });
 
-  test('패널: 미확정(has_coupon=false) 혜택은 숨기고 준비 중 문구 표시, 옵션 기본값은 false', () => {
-    expect(PANEL).toContain('export default function SowonPassPanel({ t, lang, hideUnconfirmedBenefits = false })');
-    expect(PANEL).toContain('hideUnconfirmedBenefits && !partner.has_coupon && (partner.benefits ?? []).length > 0');
-    expect(PANEL).toContain('{t.sowonpassPending}');
+  test('패널: 확정 제휴(affiliation_status=confirmed) 업체만 목록에 쓴다', () => {
+    expect(PANEL).toContain("return (list ?? []).filter(p => p.affiliation_status === 'confirmed');");
+    expect(PANEL).toContain('const rawList = visiblePartners(data[activeTab]);');
+  });
+
+  test('패널: 미확정 업체 카드·혜택 문구를 그리는 경로가 없다 (옵션·준비 중 분기 제거)', () => {
+    expect(PANEL).not.toMatch(/hideUnconfirmedBenefits|sowonpassPending/);
+    expect(PANEL).toContain('(partner.benefits ?? []).map(b => (');
+  });
+
+  test('패널: 확정 제휴처가 없으면 정책 문구만 표시 (ko/en)', () => {
+    expect(PANEL).toContain("sowonpassEmpty:      '제휴 혜택을 준비하고 있어요.',");
+    expect(PANEL).toContain("sowonpassEmpty:      'We are preparing partner benefits.',");
+    expect(PANEL).toContain(') : rawList.length === 0 ? (');
+  });
+
+  test('패널: 이용 가능 표시·발급 버튼 문구가 없다', () => {
+    expect(PANEL).not.toMatch(/이용 가능|쿠폰 받기|발급받기|Available/);
   });
 });
 
@@ -75,7 +90,8 @@ describe('/kenny 패널 추출 — 동작·문구 보존', () => {
     expect(KENNY).toContain("{id === 'benefit' && <SowonPassPanel t={t} lang={lang} />}");
   });
 
-  test('케니 기본 호출은 미확정 숨김을 켜지 않는다 (기존 동작 유지)', () => {
+  test('케니도 같은 패널을 옵션 없이 쓴다 (제휴 정책 공통 적용)', () => {
+    expect(KENNY).toContain("{id === 'benefit' && <SowonPassPanel t={t} lang={lang} />}");
     expect(KENNY).not.toMatch(/hideUnconfirmedBenefits/);
   });
 

@@ -16,12 +16,11 @@ export const SOWON_PASS_STRINGS = {
     sowonpassNight:      '야간',
     sowonpassCoupon:     '제휴 혜택',
     sowonpassIntro:      '소개',
-    sowonpassEmpty:      '별빛혜택 준비 중이에요. 곧 여수의 멋진 혜택들을 소개할게요.',
+    sowonpassEmpty:      '제휴 혜택을 준비하고 있어요.',
     sowonpassCatEmpty:   '이 카테고리에 등록된 업체가 없어요.',
     sowonpassLoading:    '혜택 정보를 불러오는 중…',
     sowonpassError:      '혜택 정보를 불러오지 못했어요.',
     sowonpassMapLink:    '지도 보기',
-    sowonpassPending:    '제휴 혜택은 준비 중이에요.',
   },
   en: {
     sowonpassTitle:    'Sowon Pass',
@@ -35,19 +34,23 @@ export const SOWON_PASS_STRINGS = {
     sowonpassNight:      'Night',
     sowonpassCoupon:     'Partner Benefit',
     sowonpassIntro:      'Info',
-    sowonpassEmpty:      'Starlight benefits coming soon. We\'ll share great Yeosu perks shortly.',
+    sowonpassEmpty:      'We are preparing partner benefits.',
     sowonpassCatEmpty:   'No places in this category yet.',
     sowonpassLoading:    'Loading benefits…',
     sowonpassError:      'Could not load benefits.',
     sowonpassMapLink:    'Map',
-    sowonpassPending:    'Partner benefit coming soon.',
   },
 };
 
 // ── 소원패스 별빛혜택 패널 ─────────────────────────────────────────────────────
-// hideUnconfirmedBenefits: 독립 페이지 전용. 제휴 미확정(has_coupon=false) 업체의 혜택 문구를 숨기고 '준비 중'으로 표시.
-// 기본값 false 는 기존 /kenny 패널 동작을 그대로 유지한다.
-export default function SowonPassPanel({ t, lang, hideUnconfirmedBenefits = false }) {
+// 제휴 표시 정책 (/sowon-pass, /kenny 공통):
+// 제휴가 확정(affiliation_status=confirmed)된 업체만 카드·혜택 문구를 표시한다.
+// 정보 검증(info_status=verified)만 된 업체는 표시하지 않는다. 확정 업체가 없으면 빈 상태 문구만 보인다.
+export function visiblePartners(list) {
+  return (list ?? []).filter(p => p.affiliation_status === 'confirmed');
+}
+
+export default function SowonPassPanel({ t, lang }) {
   const [activeTab, setActiveTab] = React.useState('hotel_vicinity');
   const [activeCategory, setActiveCategory] = React.useState('all');
   const [data, setData] = React.useState({ hotel_vicinity: [], yeosu_city: [] });
@@ -68,7 +71,7 @@ export default function SowonPassPanel({ t, lang, hideUnconfirmedBenefits = fals
     setActiveCategory('all');
   }
 
-  const rawList = data[activeTab] ?? [];
+  const rawList = visiblePartners(data[activeTab]);
   const list = rawList.filter(p => {
     if (activeCategory === 'all')        return true;
     if (activeCategory === 'coupon')     return p.has_coupon;
@@ -221,11 +224,7 @@ export default function SowonPassPanel({ t, lang, hideUnconfirmedBenefits = fals
               </div>
 
               {/* 혜택 목록 */}
-              {hideUnconfirmedBenefits && !partner.has_coupon && (partner.benefits ?? []).length > 0 ? (
-                <p style={{ fontSize: '0.8125rem', color: 'var(--soul-text-subtle)', margin: '6px 0 0', lineHeight: 1.45, wordBreak: 'keep-all' }}>
-                  {t.sowonpassPending}
-                </p>
-              ) : (partner.benefits ?? []).map(b => (
+              {(partner.benefits ?? []).map(b => (
                 <div
                   key={b.id}
                   style={{

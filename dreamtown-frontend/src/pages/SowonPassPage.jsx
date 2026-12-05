@@ -3,7 +3,7 @@
  *
  * 범위: 프런트엔드 표시만. 발급·사용·PIN·관리자 호출 없음.
  * 혜택 목록은 공통 SowonPassPanel 이 공개 조회 API(GET /api/dt/benefits/starlight)로 읽는다.
- * 제휴 미확정 업체의 혜택 문구는 hideUnconfirmedBenefits 로 숨기고 '준비 중'으로 표시한다.
+ * 제휴 표시 정책은 패널(visiblePartners)이 적용한다: 확정 제휴처만 표시.
  * 문구: Founder 승인 문구 (상표 기호 미사용).
  */
 import React from 'react';
@@ -39,7 +39,7 @@ export default function SowonPassPage() {
       </header>
 
       <main style={{ maxWidth: '560px', margin: '0 auto', padding: '0 16px' }}>
-        <SowonPassPanel t={t} lang="ko" hideUnconfirmedBenefits />
+        <SowonPassPanel t={t} lang="ko" />
       </main>
     </div>
   );
