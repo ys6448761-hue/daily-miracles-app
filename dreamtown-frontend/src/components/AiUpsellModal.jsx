@@ -15,6 +15,10 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { logAiUpsellEvent, purchaseAiProduct } from '../api/dreamtown.js';
 
+// 긴급 보안 조치: 서버 측 결제 검증 전까지 구매 기능을 중단한다 (구매 API 호출 금지).
+// 결제 검증 구현 후 false 로 되돌린다.
+const PURCHASE_DISABLED = true;
+
 // ── 상품 가격/설명 (API fallback) ────────────────────────────────────
 const PRODUCT_META = {
   boost:   { emoji: '✨', label: 'AI Boost Pack',     price: '₩3,900',  sub: '+10회 추가 분석' },
@@ -49,6 +53,7 @@ export default function AiUpsellModal({ upsell, experiment, products = [], onClo
   const meta = PRODUCT_META[selected] ?? PRODUCT_META.boost;
 
   const handleClick = async () => {
+    if (PURCHASE_DISABLED) return;
     // upgrade_clicked 이벤트
     await logAiUpsellEvent({
       userId, starId, eventName: 'upgrade_clicked',
@@ -183,13 +188,13 @@ export default function AiUpsellModal({ upsell, experiment, products = [], onClo
             <div className={isCenter ? 'flex flex-col items-center' : ''}>
               <button
                 onClick={handleClick}
-                disabled={loading}
+                disabled={PURCHASE_DISABLED || loading}
                 className={`rounded-2xl py-4 font-bold text-base text-white transition-all active:scale-95 disabled:opacity-60 ${
                   isCenter ? 'w-4/5' : 'w-full'
                 }`}
                 style={{ background: `linear-gradient(135deg, ${style.accent}, ${style.accent}99)` }}
               >
-                {loading ? '처리 중...' : upsell.cta}
+                {PURCHASE_DISABLED ? '구매 기능을 준비 중입니다' : (loading ? '처리 중...' : upsell.cta)}
               </button>
               <button
                 onClick={handleClose}
