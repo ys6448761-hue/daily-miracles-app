@@ -96,3 +96,25 @@
 4. Wix 내부 Vercel 임베드 사용 여부 (별도 확인 필요, 이번 작업 범위 밖).
 5. 개발용 스크립트 `scripts/test-ai-unlock.js`는 차단된 두 경로를 호출하므로 실패한다 (개발 도구 영향).
 6. 구매 API 재개 불가: 서버 측 결제 검증 전까지 유지.
+
+## 10. 2차 배포 (AI Unlock 잔여 차단) Production 확인 (2026-12-06, 읽기 전용)
+
+- 배포: Render `daily-miracles-app`, SHA `7bae71a308358c91a3a3f0cead4605d8d7978dc0`, Live (2026-12-06 15:04 KST, Founder 화면 기준). 서버 시작·PostgreSQL 연결 성공.
+- 기존 초기화 오류는 여전히 존재하며 별도 OPEN.
+
+### 운영에서 직접 확인 (GET 1건, 가짜 식별자만)
+| 요청 | 결과 | 판정 |
+|---|---|---|
+| `GET /api/dt/ai-unlock/status?user_id=fake-user-check-0001` | HTTP 503, 본문 `{error, errorCode:"AI_UNLOCK_TEMPORARILY_DISABLED"}` | **PASS** (무인증 상태 조회 차단 확인) |
+| 민감정보 노출 | 응답에 사용자·사용량·등급·실험 그룹 필드 없음 | 확인 |
+| 대조: `GET /api/dt/ai-unlock/products` | 200 | 정상 공개 경로 유지 |
+
+### 운영에서 직접 검증하지 않음 (로컬 테스트 근거만)
+- `POST /api/dt/ai-unlock/event` 503 차단: 운영 데이터를 바꿀 수 있어 POST 금지. **운영 미검증, 로컬 테스트 근거(`aiUnlockStatusEventDisabled.test.js`)로만 확인.**
+- `POST /api/dt/ai-unlock/purchase`, `/payment-success` 차단: 이전 핫픽스에서 동일 사유로 운영 미검증 유지.
+
+### OPEN 유지
+- 관리자 통계·혜택 URL 키 fallback
+- `generate-manifest.js`의 `created_at` 재생성 덮어쓰기 (문서 이력 정확도)
+- 기존 Render 시작 시 초기화 오류
+- Wix 내부 Vercel 임베드 사용 여부
