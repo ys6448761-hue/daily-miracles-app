@@ -76,6 +76,8 @@ const UPSELL_COPY = {
 // ── GET /status ── 유저 AI 상태 + 업셀 판단 + A/B 실험 ───────────────
 // Query params: user_id, days_active (별 생성 후 경과일, 프론트에서 계산)
 router.get('/status', async (req, res) => {
+  // 긴급 보안 조치 (잔여 위험): 본인 증명 없는 사용자 ID 기반 상태 조회 차단. 재개 조건은 Evidence 참조.
+  return res.status(503).json({ error: 'AI 이용 상태 기능이 일시 중단되었습니다.', errorCode: 'AI_UNLOCK_TEMPORARILY_DISABLED' });
   const { user_id, days_active } = req.query;
   const daysActive = parseInt(days_active ?? '0', 10);
 
@@ -308,6 +310,8 @@ router.post('/purchase', async (req, res) => {
 // ── POST /event ── UX 이벤트 기록 + 실험 노출 로그 ───────────────────
 // Body: { user_id, star_id?, event_name, product_type?, stage?, group?, context? }
 router.post('/event', async (req, res) => {
+  // 긴급 보안 조치 (잔여 위험): 본인 증명 없는 이벤트 기록(쓰기) 차단. 재개 조건은 Evidence 참조.
+  return res.status(503).json({ error: 'AI 이용 상태 기능이 일시 중단되었습니다.', errorCode: 'AI_UNLOCK_TEMPORARILY_DISABLED' });
   const { user_id, star_id, event_name, product_type, stage, group, context } = req.body ?? {};
   const ALLOWED = ['ai_limit_reached','upgrade_prompt_shown','upgrade_clicked','purchase_completed','ai_boost_applied','premium_activated'];
   if (!ALLOWED.includes(event_name)) {

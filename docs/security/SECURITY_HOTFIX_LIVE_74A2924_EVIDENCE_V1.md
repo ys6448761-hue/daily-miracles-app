@@ -60,3 +60,39 @@
 - 배포는 Founder 승인 후 Render 수동 배포. 설정 브랜치 밖 커밋 배포 가능 여부는 UNKNOWN (Render 대시보드 확인 필요).
 - 배포 후 확인 (키 없이): `POST /api/dt/ai-unlock/purchase` → 503, `GET /api/daily/history?subject_id=1` → 401, `POST /api/ops/metrics` → 401, `GET /api/dt/ai-unlock/products` → 200, `/kenny` 200.
 - 복구: `74a2924`로 되돌리면 1·2·3번 취약점이 다시 열린다. 롤백 시에도 차단 커밋은 유지하고, 문제가 된 개별 변경만 되돌린다.
+
+## 9. AI Unlock 잔여 위험 임시 차단 (2026-12-06, 로컬, 미커밋)
+
+기준: 운영 커밋 `039dacb`. 범위: `GET /api/dt/ai-unlock/status`, `POST /api/dt/ai-unlock/event`만.
+
+### 실제 노출 위험 (코드 근거)
+- `GET /status?user_id=…`: 인증 없이 사용자 ID로 AI 사용량·등급·실험 그룹 조회 가능. 사용자 ID는 클라이언트 `localStorage`(`dt_user_id`)에서 만들어지므로 본인 증명이 되지 않는다.
+- `POST /event`: 인증 없이 AI 이벤트·실험 노출 기록 쓰기 가능 → 분석 데이터 오염 위험.
+
+### 호출처 확인 (정정 포함)
+- 마운트된 프런트 호출처 없음. `useAiUpsell`과 `AiUpsellModal`은 어떤 화면에서도 import되지 않는다.
+- 개발용 스크립트 `scripts/test-ai-unlock.js`가 두 경로를 호출한다.
+- **정정**: 앞선 보고의 "AI 업셀 구매 중단의 고객 영향"은 과장이었다. 현재 빌드에서는 업셀 UI가 노출되지 않으므로 고객 화면 영향은 없었다. 구매 API 차단 자체는 유지한다.
+
+### 조치
+- `GET /status`: 503 `AI_UNLOCK_TEMPORARILY_DISABLED`, `aiGateway`·`experimentService` 호출 전 반환.
+- `POST /event`: 503 `AI_UNLOCK_TEMPORARILY_DISABLED`, 이벤트·노출 기록 호출 전 반환.
+- `GET /products` 등 나머지 경로: 변경 없음.
+
+### 대안 검토 (재개 조건)
+- 게스트 토큰(`POST /api/dt/identity/bootstrap`, Bearer)으로 본인을 확인하고 `user_id`를 토큰 subject로 강제하는 방식이 가능하다.
+- 다만 식별자 체계가 `dt_user_id`(localStorage)에서 `sowon_id`로 바뀌므로, 기존 사용량 데이터 연속성과 호출처 전체 갱신을 함께 설계해야 한다. 현재 호출처가 없으므로 이번에는 임시 비활성화를 택했다.
+- 재개 전에는 업셀 UI 재마운트 금지, 구매·이벤트·상태 경로 모두 차단 유지.
+
+### 테스트
+- 신규 `tests/unit/aiUnlockStatusEventDisabled.test.js` 5건 통과 (status 2, event 1, products 회귀 1, 소스 검사 1).
+- 기존 `securityHotfixLive.test.js` 16건 통과. 합계 21/21.
+- 수정 전 운영 커밋 파일에서 신규 테스트 4건 실패, 1건(products 회귀) 통과 → 취약점 탐지 확인.
+
+### 남은 위험 (OPEN, 이번 작업에서 해결로 표시하지 않음)
+1. 관리자 통계 URL 키 fallback: `/api/admin/dt/ai-unlock/admin/stats`의 `req.query.admin_key`.
+2. 관리자 혜택 URL 키 fallback: `routes/dtAdminBenefitRoutes.js` (운영 커밋 `039dacb`에 잔존; 수정은 PR #159 브랜치에만 있음).
+3. Render 시작 로그의 일부 기능 초기화 실패 (별도 확인 필요, 이번 작업 범위 밖).
+4. Wix 내부 Vercel 임베드 사용 여부 (별도 확인 필요, 이번 작업 범위 밖).
+5. 개발용 스크립트 `scripts/test-ai-unlock.js`는 차단된 두 경로를 호출하므로 실패한다 (개발 도구 영향).
+6. 구매 API 재개 불가: 서버 측 결제 검증 전까지 유지.
